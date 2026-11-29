@@ -1,13 +1,55 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-11-29T07:57:21.557Z",
+ "generatedAt": "2026-11-29T17:10:07.328Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
- "count": 2094,
- "latestIssue": "2026136",
+ "count": 2095,
+ "latestIssue": "2026137",
  "records": [
+  {
+   "game": "ssq",
+   "issue": "2026137",
+   "drawDate": "2026-11-29",
+   "numbers": {
+    "red": [
+     2,
+     7,
+     9,
+     12,
+     18,
+     29
+    ],
+    "blue": 12,
+    "kl8": []
+   },
+   "prizeInfo": {
+    "first": {
+     "count": 12,
+     "amount": 6755991
+    },
+    "second": {
+     "count": 369,
+     "amount": 71381
+    },
+    "fuyun": null
+   },
+   "specialRuleStatus": "unknown",
+   "ruleVersion": "ssq_2026_02_01",
+   "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26127&end=26138",
+   "sourceType": "third_party:500.com",
+   "parserVersion": "thirdparty500@1.0.0",
+   "drawStatus": "verified",
+   "verifiedAt": "2026-11-29T17:10:06.263Z",
+   "verifiedBy": "third_party:500.com",
+   "salesAmount": 450203166,
+   "poolAmount": 1162269780,
+   "rawHash": null,
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "POOL_MISSING",
+   "enrichSignature": "srs:unknown|promo:none"
+  },
   {
    "game": "ssq",
    "issue": "2026136",
