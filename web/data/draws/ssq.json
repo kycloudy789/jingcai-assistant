@@ -1,7 +1,7 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-11-29T17:10:07.328Z",
+ "generatedAt": "2026-11-29T19:41:40.801Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
@@ -36,19 +36,19 @@
     "fuyun": null
    },
    "specialRuleStatus": "unknown",
+   "enrichSignature": "srs:unknown|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26127&end=26138",
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-29T17:10:06.263Z",
+   "verifiedAt": "2026-11-29T19:41:39.132Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 450203166,
    "poolAmount": 1162269780,
    "rawHash": null,
    "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "POOL_MISSING",
-   "enrichSignature": "srs:unknown|promo:none"
+   "specialRuleReason": "POOL_MISSING"
   },
   {
    "game": "ssq",
