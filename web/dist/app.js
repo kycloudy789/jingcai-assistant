@@ -969,7 +969,17 @@ function analysisExplainHtml(batch) {
     `奇数 ${a.oddRange[0]}–${a.oddRange[1]} 个`,
     a.avoidRepeat ? '不含上期开奖号码' : '允许含上期号码',
     a.avoidPatterns ? '避开：≥2 对连号 / 4 项等差 / ≥2 对同尾' : '不限制连号等差',
-    a.includeCold > 0 ? `每注至少 ${a.includeCold} 个冷号（近 ${a.window} 期）` : '不强制冷号',
+    a.includeCold > 0
+      ? `每注至少 ${a.includeCold} 个冷号（近 ${a.window} 期）${
+          a.coldPool && a.coldPool.fallback && a.coldPool.fallback.length
+            ? `——窗口内"一次未出现"的号不足，用遗漏最久的 ${a.coldPool.fallback
+                .map(pad2)
+                .join(' ')} 补足`
+            : ''
+        }`
+      : '不强制冷号',
+    a.include && a.include.length ? `必含 ${a.include.map(pad2).join(' ')}` : null,
+    a.exclude && a.exclude.length ? `排除 ${a.exclude.map(pad2).join(' ')}` : null,
     `拥挤度上限 ${a.maxCrowdIndex}`,
   ];
 
@@ -983,7 +993,7 @@ function analysisExplainHtml(batch) {
       <summary>这批是怎么选出来的</summary>
       <div class="muted small">${esc(funnel)}</div>
       <ul class="explain-list">
-        ${rules.map((r) => `<li>${esc(r)}</li>`).join('')}
+        ${rules.filter(Boolean).map((r) => `<li>${esc(r)}</li>`).join('')}
       </ul>
       <p class="muted small">目标值 = 拥挤度 + |和值 − 中心| × 0.25，越小越优（拥挤度低 = 不像大众选的号；和值惩罚 = 避免为了冷门挤到极端形态）。</p>
       <p class="muted small">中奖概率与任何选号方式完全相同；以上只影响"万一中的是浮动奖，会不会被很多人平分"。</p>
@@ -1033,6 +1043,7 @@ function analysisPanel(f) {
       </div>
       <p class="muted small">${sampleHint(f.window)}</p>
       <p class="muted small">冷号 = 所选窗口内没出现的号码。这里只把它当"大众较少选"的号码用，不代表它"该开了"——这是两件事。</p>
+      <p class="muted small">如果窗口内"一次未出现"的号不足（双色球 100 期窗口通常是 0 个），会自动用遗漏最久的号补足，并在结果里注明。</p>
       <p class="muted small">和值区间留空时按所选窗口自动推导：双色球取历史 15%–85% 分位，快乐8 用 10 个号的理论分布，不再写死固定值。</p>
       <p class="muted small">生成时每注采 600 组候选，丢掉不合格的，再按「拥挤度 + 和值偏离惩罚」取最优；结果卡里会给出完整的筛选漏斗。</p>
     </div>`;
@@ -4850,7 +4861,23 @@ function normalizeAnalysisParams(game, raw, context) {
   const src = raw || {};
   const meta = GAME_META[game];
   const count = game === GAME.SSQ ? meta.redCount : meta.count;
+  const min = game === GAME.SSQ ? meta.redMin : meta.min;
   const max = game === GAME.SSQ ? meta.redMax : meta.max;
+
+  // AI 顾问的"建议包含/避开"也走这里：之前只认 params.include，导致模型写的
+  // include/exclude 被静默忽略（号码里照样出现"建议避开"的号）。
+  const numberList = (value, maxLen) => {
+    if (!Array.isArray(value)) return [];
+    const out = [];
+    for (const raw2 of value) {
+      const n = Number(raw2);
+      if (!Number.isInteger(n) || n < min || n > max) continue;
+      if (!out.includes(n)) out.push(n);
+    }
+    return out.slice(0, maxLen).sort((a, b) => a - b);
+  };
+  const adviceInclude = numberList(src.include, 3);
+  const adviceExclude = numberList(src.exclude, 6).filter((n) => !adviceInclude.includes(n));
 
   const boolOr = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
 
@@ -4903,6 +4930,8 @@ function normalizeAnalysisParams(game, raw, context) {
       window,
       sumRange,
       oddRange,
+      include: adviceInclude,
+      exclude: adviceExclude,
       rangeSource: {
         sum: sumSource,
         sumSample: derived ? derived.sampleSize : 0,
@@ -4923,7 +4952,7 @@ function overlapCount(a, b) {
 }
 
 /** 结构硬约束：不满足就整注丢弃，而不是"稍微调整"（避免调到不合法） */
-function passesAnalysis(game, numbers, analysis, coldSet, prevSet) {
+function passesAnalysis(game, numbers, analysis, coldSet, prevSet, includeSet) {
   const main = mainOf(game, numbers);
   const sum = main.reduce((acc, n) => acc + n, 0);
   if (sum < analysis.sumRange[0] || sum > analysis.sumRange[1]) return false;
@@ -4931,7 +4960,12 @@ function passesAnalysis(game, numbers, analysis, coldSet, prevSet) {
   const odd = main.filter((n) => n % 2 === 1).length;
   if (odd < analysis.oddRange[0] || odd > analysis.oddRange[1]) return false;
 
-  if (analysis.avoidRepeat && prevSet.size && main.some((n) => prevSet.has(n))) return false;
+  // 显式"必含"优先于"避开上期"这条软偏好：
+  // 若 AI 要求包含 9、而上期正好开了 9，不能因此把整批判死（否则永远无解）。
+  if (analysis.avoidRepeat && prevSet.size) {
+    const repeats = main.filter((n) => prevSet.has(n) && !(includeSet && includeSet.has(n)));
+    if (repeats.length) return false;
+  }
 
   if (analysis.avoidPatterns) {
     // 阈值必须随号码个数放大：快乐8 选 10 个号，同尾/连号本来就是常态，
@@ -4962,6 +4996,7 @@ function buildAnalyzedGroup(options) {
   const maxOverlap = game === GAME.SSQ ? 3 : 6;
   const center = SUM_CENTER[game];
   const stats = { sampled: 0, structurePassed: 0, overlapRejected: 0, crowdRejected: 0 };
+  const includeSet = new Set(include);
   let best = null;
 
   // 把"上期号码"直接从上号池里剔掉，而不是每抽一组再判一次：
@@ -4982,7 +5017,7 @@ function buildAnalyzedGroup(options) {
     stats.sampled += 1;
 
     const main = mainOf(game, built.numbers);
-    if (!passesAnalysis(game, built.numbers, analysis, coldSet, prevSet)) continue;
+    if (!passesAnalysis(game, built.numbers, analysis, coldSet, prevSet, includeSet)) continue;
     stats.structurePassed += 1;
     if (chosen.some((prev) => overlapCount(prev, main) > maxOverlap)) {
       stats.overlapRejected += 1;
@@ -5114,21 +5149,63 @@ function generateCandidates(input) {
     coldList = coldInfo.cold;
     coldSet = new Set(coldList);
 
+    // "0 次出现"的号常常不足（双色球近 100 期以上通常为 0 个）。
+    // 要求带 1–2 个冷号时，用"遗漏最久"的号补足，而不是直接判失败——
+    // 否则模型只要写 includeCold:1，整次推荐就会报"组合不足"。
+    const requestedCold = analysisParams.includeCold;
+    let coldFallback = [];
+    if (requestedCold > coldList.length) {
+      const pool = (coldInfo.omission || [])
+        .map((x) => x.n)
+        .filter((n) => !coldList.includes(n));
+      coldFallback = pool.slice(0, requestedCold - coldList.length);
+      coldList = coldList.concat(coldFallback);
+      coldSet = new Set(coldList);
+    }
+    // 连历史都没有时只能降到 0，并在批次里如实记录
+    analysisParams.coldPool = {
+      requested: requestedCold,
+      available: coldList.length,
+      fallback: coldFallback,
+      note:
+        coldFallback.length > 0
+          ? `窗口内"一次未出现"的号只有 ${requestedCold - coldFallback.length} 个，其余用遗漏最久的号补足`
+          : null,
+    };
+    if (requestedCold > coldList.length) {
+      analysisParams.includeCold = coldList.length;
+    }
+
     // 样本量要如实记录：只有 10 期时说"近 30 期"就是不诚实
     analysisParams.sampleSize = Math.min(recent.length, analysisParams.window);
     analysisParams.availableDraws = recent.length;
     analysisParams.dataSufficient = recent.length >= analysisParams.window;
 
-    if (analysisParams.includeCold > coldList.length) {
-      return {
-        ok: false,
-        code: CODE.BAD_ANALYSIS,
-        message: `当前窗口内只有 ${coldList.length} 个冷号，无法要求带上 ${analysisParams.includeCold} 个`,
-      };
-    }
-
     if (previousDraw && previousDraw.numbers) {
       prevSet = new Set(mainOf(game, previousDraw.numbers));
+    }
+  }
+
+  // 把 AI 顾问给的"建议包含/避开"并入实际生效的必含/排除（用户显式填的优先保留，
+  // 两者取并集；冲突时以 include 为准）。合完必须重新做一次可行性校验。
+  if (isAnalyzed && analysisParams) {
+    const extraInc = (analysisParams.include || []).filter((n) => !inc.list.includes(n));
+    if (extraInc.length) inc.list = inc.list.concat(extraInc).sort((a, b) => a - b);
+
+    const extraExc = (analysisParams.exclude || []).filter(
+      (n) => !inc.list.includes(n) && !exc.list.includes(n)
+    );
+    if (extraExc.length) exc.list = exc.list.concat(extraExc).sort((a, b) => a - b);
+
+    if (inc.list.length > need) {
+      return {
+        ok: false,
+        code: CODE.NO_ROOM,
+        message: `必含号码过多（顾问建议 + 你填的共 ${inc.list.length} 个，最多 ${need} 个）`,
+      };
+    }
+    if (numberMax - numberMin + 1 - exc.list.length < need) {
+      return { ok: false, code: CODE.NO_ROOM, message: '排除的号码太多，剩余号码不足以组成一注' };
     }
   }
 
@@ -5230,6 +5307,7 @@ function generateCandidates(input) {
         ? {
             ...analysisParams,
             coldNumbers: coldList,
+            coldPool: analysisParams.coldPool || null,
             crowdModelVersion: CROWD_MODEL_VERSION,
             sampleCount: ANALYSIS_SAMPLES,
             funnel,
@@ -5729,21 +5807,34 @@ function coldNumbers(game, recentDraws, window = 30) {
   }
   const freq = {};
   for (let n = 1; n <= max; n += 1) freq[n] = 0;
-  for (const d of list) {
+  const firstSeen = {};
+  list.forEach((d, idx) => {
     const nums = numList(game, d.numbers);
     for (const n of nums) {
       if (freq[n] !== undefined) freq[n] += 1;
+      if (firstSeen[n] === undefined) firstSeen[n] = idx;
     }
-  }
+  });
   const cold = Object.keys(freq)
     .map(Number)
     .filter((n) => freq[n] === 0)
     .sort((a, b) => a - b);
+
+  // 遗漏排序：0 次出现的号遗漏 = 窗口长度，排最前；其余按"多久没出现"降序。
+  // 用途：真实数据里"整段窗口一次没出"的号常常是 0 个（双色球 100 期以上基本为 0），
+  // 用户要求"带 1 个冷号"时若严格按 0 次定义就无解，需要用它兜底。
+  const omission = [];
+  for (let n = 1; n <= max; n += 1) {
+    omission.push({ n, omission: firstSeen[n] === undefined ? list.length : firstSeen[n] });
+  }
+  omission.sort((a, b) => b.omission - a.omission || a.n - b.n);
+
   return {
     ok: true,
     window: list.length,
     sampleSize: list.length,
     cold,
+    omission,
     frequencies: freq,
     note: '冷号只代表这段时间没出现过，不代表下期更可能或更不可能出现。',
   };

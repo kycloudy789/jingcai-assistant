@@ -936,7 +936,17 @@ function analysisExplainHtml(batch) {
     `奇数 ${a.oddRange[0]}–${a.oddRange[1]} 个`,
     a.avoidRepeat ? '不含上期开奖号码' : '允许含上期号码',
     a.avoidPatterns ? '避开：≥2 对连号 / 4 项等差 / ≥2 对同尾' : '不限制连号等差',
-    a.includeCold > 0 ? `每注至少 ${a.includeCold} 个冷号（近 ${a.window} 期）` : '不强制冷号',
+    a.includeCold > 0
+      ? `每注至少 ${a.includeCold} 个冷号（近 ${a.window} 期）${
+          a.coldPool && a.coldPool.fallback && a.coldPool.fallback.length
+            ? `——窗口内"一次未出现"的号不足，用遗漏最久的 ${a.coldPool.fallback
+                .map(pad2)
+                .join(' ')} 补足`
+            : ''
+        }`
+      : '不强制冷号',
+    a.include && a.include.length ? `必含 ${a.include.map(pad2).join(' ')}` : null,
+    a.exclude && a.exclude.length ? `排除 ${a.exclude.map(pad2).join(' ')}` : null,
     `拥挤度上限 ${a.maxCrowdIndex}`,
   ];
 
@@ -950,7 +960,7 @@ function analysisExplainHtml(batch) {
       <summary>这批是怎么选出来的</summary>
       <div class="muted small">${esc(funnel)}</div>
       <ul class="explain-list">
-        ${rules.map((r) => `<li>${esc(r)}</li>`).join('')}
+        ${rules.filter(Boolean).map((r) => `<li>${esc(r)}</li>`).join('')}
       </ul>
       <p class="muted small">目标值 = 拥挤度 + |和值 − 中心| × 0.25，越小越优（拥挤度低 = 不像大众选的号；和值惩罚 = 避免为了冷门挤到极端形态）。</p>
       <p class="muted small">中奖概率与任何选号方式完全相同；以上只影响"万一中的是浮动奖，会不会被很多人平分"。</p>
@@ -1000,6 +1010,7 @@ function analysisPanel(f) {
       </div>
       <p class="muted small">${sampleHint(f.window)}</p>
       <p class="muted small">冷号 = 所选窗口内没出现的号码。这里只把它当"大众较少选"的号码用，不代表它"该开了"——这是两件事。</p>
+      <p class="muted small">如果窗口内"一次未出现"的号不足（双色球 100 期窗口通常是 0 个），会自动用遗漏最久的号补足，并在结果里注明。</p>
       <p class="muted small">和值区间留空时按所选窗口自动推导：双色球取历史 15%–85% 分位，快乐8 用 10 个号的理论分布，不再写死固定值。</p>
       <p class="muted small">生成时每注采 600 组候选，丢掉不合格的，再按「拥挤度 + 和值偏离惩罚」取最优；结果卡里会给出完整的筛选漏斗。</p>
     </div>`;

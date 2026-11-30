@@ -379,21 +379,34 @@ function coldNumbers(game, recentDraws, window = 30) {
   }
   const freq = {};
   for (let n = 1; n <= max; n += 1) freq[n] = 0;
-  for (const d of list) {
+  const firstSeen = {};
+  list.forEach((d, idx) => {
     const nums = numList(game, d.numbers);
     for (const n of nums) {
       if (freq[n] !== undefined) freq[n] += 1;
+      if (firstSeen[n] === undefined) firstSeen[n] = idx;
     }
-  }
+  });
   const cold = Object.keys(freq)
     .map(Number)
     .filter((n) => freq[n] === 0)
     .sort((a, b) => a - b);
+
+  // 遗漏排序：0 次出现的号遗漏 = 窗口长度，排最前；其余按"多久没出现"降序。
+  // 用途：真实数据里"整段窗口一次没出"的号常常是 0 个（双色球 100 期以上基本为 0），
+  // 用户要求"带 1 个冷号"时若严格按 0 次定义就无解，需要用它兜底。
+  const omission = [];
+  for (let n = 1; n <= max; n += 1) {
+    omission.push({ n, omission: firstSeen[n] === undefined ? list.length : firstSeen[n] });
+  }
+  omission.sort((a, b) => b.omission - a.omission || a.n - b.n);
+
   return {
     ok: true,
     window: list.length,
     sampleSize: list.length,
     cold,
+    omission,
     frequencies: freq,
     note: '冷号只代表这段时间没出现过，不代表下期更可能或更不可能出现。',
   };

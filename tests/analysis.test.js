@@ -497,3 +497,73 @@ test('分析选号：快乐8 不再因为"避开上期 20 个号"而几乎抽不
   const f = r.batch.analysis.funnel;
   assert.ok(f.structurePassed > 20, `结构合格只有 ${f.structurePassed}，号池预过滤可能没生效`);
 });
+
+
+/* ---------------- AI 权重真的生效（2026-11-30 修的三个缺陷） ---------------- */
+
+test('AI 权重：analysis.include / exclude 必须真的进号码', () => {
+  const draws = makeDraws(300);
+  const r = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.ANALYZED,
+    count: 3,
+    seed: 'advice-io',
+    recentDraws: draws,
+    previousDraw: draws[0],
+    analysis: { window: 300, sumRange: [80, 125], oddRange: [2, 4], include: [9], exclude: [1, 2] },
+  });
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(r.batch.analysis.include, [9]);
+  assert.deepEqual(r.batch.analysis.exclude, [1, 2]);
+  for (const g of r.batch.groups) {
+    assert.ok(g.numbers.red.includes(9), '第 ' + (g.index + 1) + ' 注没带上必含的 9');
+    assert.ok(!g.numbers.red.includes(1) && !g.numbers.red.includes(2), '排除的号不该出现');
+  }
+});
+
+test('AI 权重：必含号码若恰好在上期开奖里，仍然要出（显式优先于"避开上期"）', () => {
+  const draws = [
+    { issue: '2026999', numbers: { red: [2, 7, 9, 12, 18, 29], blue: 5, kl8: [] } },
+    ...makeDraws(120),
+  ];
+  const r = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.ANALYZED,
+    count: 1,
+    seed: 'advice-priority',
+    recentDraws: draws,
+    previousDraw: draws[0],
+    analysis: { window: 100, include: [9], avoidRepeat: true, sumRange: [70, 140], oddRange: [2, 4] },
+  });
+  assert.equal(r.ok, true, r.message);
+  assert.ok(r.batch.groups[0].numbers.red.includes(9));
+});
+
+test('AI 权重：窗口内没有"0 次出现"的号时，用遗漏最久的补足而不是整批失败', () => {
+  const cover = [
+    [1, 2, 3, 4, 5, 6],
+    [7, 8, 9, 10, 11, 12],
+    [13, 14, 15, 16, 17, 18],
+    [19, 20, 21, 22, 23, 24],
+    [25, 26, 27, 28, 29, 30],
+    [31, 32, 33, 4, 5, 6],
+  ].map((red, i) => ({
+    issue: String(2026700 + i),
+    numbers: { red, blue: (i % 16) + 1, kl8: [] },
+  }));
+
+  const r = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.ANALYZED,
+    count: 2,
+    seed: 'advice-cold',
+    recentDraws: cover,
+    previousDraw: cover[0],
+    analysis: { window: 30, includeCold: 1, sumRange: [60, 160], oddRange: [0, 6] },
+  });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.batch.analysis.includeCold, 1, '要求仍然生效（由遗漏最久的号承担）');
+  assert.ok(r.batch.analysis.coldPool, '必须记录冷号兜底情况');
+  assert.ok(r.batch.analysis.coldPool.fallback.length >= 1);
+  assert.match(r.batch.analysis.coldPool.note, /遗漏最久/);
+});

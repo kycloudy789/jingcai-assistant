@@ -87,7 +87,7 @@ shared/                  唯一事实来源（前后端共用，纯函数）
 └── adapters/cwl.js      官方接口映射（含实测坑位说明）
 
 scripts/                 build-web / sync-to-json / serve-web / sync-shared / verify-judge ...
-tests/                   node:test（373 用例）
+tests/                   node:test（376 用例）
 docs/                    部署、数据源、决策、各阶段报告
 miniprogram/ cloudfunctions/   早期小程序版（保留备查）
 ```
