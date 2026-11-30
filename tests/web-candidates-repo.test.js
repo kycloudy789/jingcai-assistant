@@ -338,3 +338,61 @@ test('核对汇总：中奖注数与合计奖金（供"核对完成"提示使用
   assert.equal(again.inserted, 0);
   assert.equal(again.unchanged, 2);
 });
+
+/* ---------------- 随机选号：不填种子时每批都不同 ---------------- */
+
+test('随机：不传种子时，连续两次必须得到不同的号码（"不随机"的回归用例）', async () => {
+  const repo = loadRepoWithStore(createMemStore());
+  await repo.setCandidateGate(true);
+
+  const a = await repo.generateCandidateBatch({ game: 'ssq', strategy: 'random', count: 3 });
+  const b = await repo.generateCandidateBatch({ game: 'ssq', strategy: 'random', count: 3 });
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+
+  assert.notEqual(a.batch.randomSeed, b.batch.randomSeed, '两次的种子不该相同');
+  const ka = a.batch.groups.map((g) => g.key).join('|');
+  const kb = b.batch.groups.map((g) => g.key).join('|');
+  assert.notEqual(ka, kb, '两次号码不该完全相同');
+  assert.equal(a.batch.seedGenerated, true, '留空时应标记为自动生成');
+});
+
+test('随机：显式传同一个种子仍然可复现（复盘时要靠它）', async () => {
+  const repo = loadRepoWithStore(createMemStore());
+  await repo.setCandidateGate(true);
+  const a = await repo.generateCandidateBatch({ game: 'ssq', strategy: 'random', count: 3, seed: 'replay-1' });
+  const b = await repo.generateCandidateBatch({ game: 'ssq', strategy: 'random', count: 3, seed: 'replay-1' });
+  assert.equal(a.batch.groups.map((g) => g.key).join('|'), b.batch.groups.map((g) => g.key).join('|'));
+  assert.equal(a.batch.seedGenerated, false);
+});
+
+/* ---------------- AI 推荐：权重进参数、费用进批次 ---------------- */
+
+test('AI 推荐：批次里留存模型给的权重、理由与费用', async () => {
+  const mem = createMemStore();
+  const repo = loadRepoWithStore(mem);
+  await repo.setCandidateGate(true, { allowAi: true });
+
+  const res = await repo.generateCandidateBatch({
+    game: 'ssq',
+    strategy: 'analyzed',
+    count: 2,
+    analysis: { window: 30, includeCold: 0, sumRange: [80, 120] },
+    advisor: {
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      promptVersion: 'ai_advisor@1.0.0',
+      rationale: '偏好推测，不是预测',
+      advice: { window: 30, sumRange: [80, 120] },
+      usage: { prompt_tokens: 2200, completion_tokens: 300 },
+      costCny: 0.0037,
+      sampleSize: 30,
+    },
+  });
+  assert.equal(res.ok, true, res.message);
+  assert.equal(res.batch.advisor.model, 'deepseek-v4-flash');
+  assert.equal(res.batch.advisor.costCny, 0.0037);
+  assert.match(res.batch.advisor.rationale, /偏好推测/);
+  // 权重必须真的进了生成参数，而不是只写在备注里
+  assert.deepEqual(res.batch.analysis.sumRange, [80, 120]);
+});

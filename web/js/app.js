@@ -4,11 +4,12 @@
  */
 const repo = require('./repo');
 const store = require('./store');
-const { createAi } = require('./ai');
+const { createAi, KNOWN_MODELS } = require('./ai');
 const { GAME, GAME_META, PURCHASE_STATUS, DISCLAIMER } = require('../../shared/constants/games');
 const { validateNumbers } = require('../../shared/validators/numbers');
 const { suggestCost } = require('../../shared/rules/registry');
 const { STRATEGY_META } = require('../../shared/domain/candidates');
+const { estimateBeforeCall, formatCny } = require('../../shared/ai/pricing');
 
 const ai = createAi({
   store,
@@ -65,13 +66,24 @@ const state = {
   lastError: null,
   form: null,
   detail: null,
-  ai: { messages: [], busy: false, error: '', keyDraft: '', notice: '' },
+  ai: {
+    messages: [],
+    busy: false,
+    error: '',
+    keyDraft: '',
+    notice: '',
+    remember: true,
+    modelDraft: '',
+    models: [],
+  },
   analytics: null,
   window: 30,
   ticketGame: 'all',
   restore: null,
   candidates: {
     gate: null,
+    aiBusy: false,
+    aiError: '',
     batches: [],
     last: null,
     detail: null,
@@ -903,6 +915,48 @@ function batchGroupsHtml(batch) {
 }
 
 /** 兼顾的代价：把"为了冷门牺牲了什么"直接摊开，不只报喜 */
+/**
+ * "这批是怎么选出来的" —— 把约束条件、数据来源、筛选漏斗全摊开，
+ * 让人能判断它到底是不是逻辑推导，而不是看天书。
+ */
+function analysisExplainHtml(batch) {
+  const a = batch && batch.analysis;
+  if (!a) return '';
+  const srcText =
+    a.rangeSource && a.rangeSource.sum === 'history'
+      ? `历史 15%–85% 分位（${a.rangeSource.sumSample} 期${a.rangeSource.sumMedian ? `，中位 ${a.rangeSource.sumMedian}` : ''}）`
+      : a.rangeSource && a.rangeSource.sum === 'theory'
+      ? '10 个号的理论分布（均值 ±1 个标准差）'
+      : a.rangeSource && a.rangeSource.sum === 'user'
+      ? '你手动指定'
+      : '固定默认值';
+
+  const rules = [
+    `和值 ${a.sumRange[0]}–${a.sumRange[1]}（${srcText}）`,
+    `奇数 ${a.oddRange[0]}–${a.oddRange[1]} 个`,
+    a.avoidRepeat ? '不含上期开奖号码' : '允许含上期号码',
+    a.avoidPatterns ? '避开：≥2 对连号 / 4 项等差 / ≥2 对同尾' : '不限制连号等差',
+    a.includeCold > 0 ? `每注至少 ${a.includeCold} 个冷号（近 ${a.window} 期）` : '不强制冷号',
+    `拥挤度上限 ${a.maxCrowdIndex}`,
+  ];
+
+  const f = a.funnel;
+  const funnel = f
+    ? `采样 ${f.sampled} 组 → 结构合格 ${f.structurePassed} 组 → 组间重合剔除 ${f.overlapRejected} 组 → 最终按目标值取最优`
+    : '';
+
+  return `
+    <details class="explain">
+      <summary>这批是怎么选出来的</summary>
+      <div class="muted small">${esc(funnel)}</div>
+      <ul class="explain-list">
+        ${rules.map((r) => `<li>${esc(r)}</li>`).join('')}
+      </ul>
+      <p class="muted small">目标值 = 拥挤度 + |和值 − 中心| × 0.25，越小越优（拥挤度低 = 不像大众选的号；和值惩罚 = 避免为了冷门挤到极端形态）。</p>
+      <p class="muted small">中奖概率与任何选号方式完全相同；以上只影响"万一中的是浮动奖，会不会被很多人平分"。</p>
+    </details>`;
+}
+
 function tradeoffHtml(tradeoff) {
   if (!tradeoff) return '';
   return `
@@ -941,12 +995,92 @@ function analysisPanel(f) {
           </select>
         </label>
         <label>每注至少带几个冷号<input id="cand-cold" type="number" min="0" max="2" value="${f.includeCold}" /></label>
-        <label>和值下限<input id="cand-sum-min" type="number" placeholder="默认 ${state.game === GAME.SSQ ? 75 : 300}" value="${esc(f.sumMin)}" /></label>
-        <label>和值上限<input id="cand-sum-max" type="number" placeholder="默认 ${state.game === GAME.SSQ ? 130 : 500}" value="${esc(f.sumMax)}" /></label>
+        <label>和值下限<input id="cand-sum-min" type="number" placeholder="留空=自动" value="${esc(f.sumMin)}" /></label>
+        <label>和值上限<input id="cand-sum-max" type="number" placeholder="留空=自动" value="${esc(f.sumMax)}" /></label>
       </div>
       <p class="muted small">${sampleHint(f.window)}</p>
       <p class="muted small">冷号 = 所选窗口内没出现的号码。这里只把它当"大众较少选"的号码用，不代表它"该开了"——这是两件事。</p>
-      <p class="muted small">生成时会采 600 组候选，丢掉不合格的，再按「拥挤度 + 和值偏离惩罚」取最优。</p>
+      <p class="muted small">和值区间留空时按所选窗口自动推导：双色球取历史 15%–85% 分位，快乐8 用 10 个号的理论分布，不再写死固定值。</p>
+      <p class="muted small">生成时每注采 600 组候选，丢掉不合格的，再按「拥挤度 + 和值偏离惩罚」取最优；结果卡里会给出完整的筛选漏斗。</p>
+    </div>`;
+}
+
+/**
+ * AI 分析推荐面板。
+ * 说清三件事：它到底做什么（给权重，不给号码）、要花多少钱、密钥不会离开本机。
+ */
+function aiAdvisorPanel(f) {
+  const c = state.candidates;
+  const gateOk = !!(c.gate && c.gate.aiFutureNumber);
+  const hasKey = ai.hasKey();
+  const model = ai.getModel();
+  const est = estimateBeforeCall(model, 2600, 700);
+  const disabled = c.aiBusy || !gateOk || !hasKey;
+
+  const hint = !hasKey
+    ? '还没有填 DeepSeek 密钥：去「AI」页填一个，只存在你这台设备上。'
+    : !gateOk
+    ? 'AI 生成未开启：到页面底部「关闭候选功能」后重新开启，并勾选"同时允许 AI 助手调用"。'
+    : '';
+
+  return `
+    <div class="ai-advisor">
+      <div class="form-head">
+        <strong>AI 分析推荐</strong>
+        <span class="gate-tag ${gateOk && hasKey ? 'on' : 'off'}">${
+          gateOk && hasKey ? '可用' : '未就绪'
+        }</span>
+      </div>
+      <p class="muted small">把本机全量历史压缩成统计摘要（约 600 tokens）发给 DeepSeek，让它决定<b>筛选权重</b>；号码仍由本地代码生成并存档，种子和参数都可复现。</p>
+      <ul class="explain-list">
+        <li>模型：${esc(model)}</li>
+        <li>预计花费：约 ${formatCny(est.cny)} / 次（按 ${esc(est.priceLabel)}，实际以账单为准）</li>
+        <li>上传内容：只有统计摘要（频次、遗漏、和值分位等），<b>不含</b>你的号码记录与密钥</li>
+        <li>模型只给权重与理由，<b>不直接给号码</b>——它给的号码不可复现，也没法复盘</li>
+      </ul>
+      <div class="actions">
+        <button class="btn primary" data-act="cand-ai" ${disabled ? 'disabled' : ''}>${
+    c.aiBusy ? 'AI 正在分析…' : '让 AI 分析并推荐'
+  }</button>
+      </div>
+      ${hint ? `<p class="small bad-text">${esc(hint)}</p>` : ''}
+      ${c.aiError ? `<p class="small bad-text">${esc(c.aiError)}</p>` : ''}
+    </div>`;
+}
+
+/** 批次里如果带 AI 建议，就把"它凭什么这么选"摊开 */
+function advisorHtml(batch) {
+  const adv = batch && batch.advisor;
+  if (!adv) return '';
+  const a = adv.advice || {};
+  const bits = [];
+  if (a.window) bits.push(`统计窗口 ${a.window} 期`);
+  if (a.sumRange) bits.push(`和值 ${a.sumRange[0]}–${a.sumRange[1]}`);
+  if (a.oddRange) bits.push(`奇数 ${a.oddRange[0]}–${a.oddRange[1]} 个`);
+  if (a.include && a.include.length) bits.push(`建议包含 ${a.include.map(pad2).join(' ')}`);
+  if (a.exclude && a.exclude.length) bits.push(`建议避开 ${a.exclude.map(pad2).join(' ')}`);
+  if (typeof a.includeCold === 'number') bits.push(`冷号至少 ${a.includeCold} 个`);
+  if (a.avoidRepeat === false) bits.push('允许含上期号码');
+  if (a.avoidPatterns === false) bits.push('不限制连号等差');
+
+  return `
+    <div class="advisor-result">
+      <div class="form-head">
+        <strong>AI 的判断</strong>
+        <span class="muted small">${esc(adv.model || '')}${
+    adv.costCny !== null && adv.costCny !== undefined ? ` · ${formatCny(adv.costCny)}` : ''
+  }</span>
+      </div>
+      <p class="small">${esc(adv.rationale || '')}</p>
+      ${bits.length ? `<p class="muted small">据此设定的权重：${esc(bits.join(' · '))}</p>` : ''}
+      ${
+        adv.usage
+          ? `<p class="muted small">用量：输入 ${adv.usage.prompt_tokens || 0} / 输出 ${
+              adv.usage.completion_tokens || 0
+            } tokens · 样本 ${adv.sampleSize || 0} 期</p>`
+          : ''
+      }
+      <p class="muted small">这是模型的偏好推测，不是预测；中奖概率与任何选号方式完全相同。号码由本地代码按上述权重生成，参数已入库。</p>
     </div>`;
 }
 
@@ -1011,6 +1145,7 @@ function candidatesView() {
         : ''}
 
       ${f.strategy === 'analyzed' ? analysisPanel(f) : ''}
+      ${f.strategy === 'analyzed' ? aiAdvisorPanel(f) : ''}
 
       <div class="actions">
         <button class="btn primary" data-act="cand-generate" ${c.busy ? 'disabled' : ''}>${c.busy ? '生成中…' : '生成'}</button>
@@ -1023,9 +1158,13 @@ function candidatesView() {
       ? `<section class="card">
           <div class="form-head">
             <strong>本次结果</strong>
-            <button class="link" data-act="cand-import" data-id="${last.id}">导入为草稿</button>
+            <div class="inline-actions">
+              <button class="link" data-act="cand-use-seed" data-id="${last.id}">复现这批</button>
+              <button class="link" data-act="cand-import" data-id="${last.id}">导入为草稿</button>
+            </div>
           </div>
           <div class="muted small">${esc(batchMetaLine(last))} · 算法 ${esc(last.algorithmVersion)}</div>
+          <div class="muted small">种子只用于复盘：想换一批直接再点「生成」（每次都会换新种子）；想重放这一批才点「复现这批」。</div>
           ${
             last.targetIssue
               ? `<div class="muted small">目标期 ${esc(last.targetIssue)}</div>`
@@ -1035,6 +1174,8 @@ function candidatesView() {
           }
           ${batchGroupsHtml(last)}
           ${tradeoffHtml(last.tradeoff)}
+          ${analysisExplainHtml(last)}
+          ${advisorHtml(last)}
           ${
             last.analysis
               ? `<p class="muted small">分析窗口：近 ${last.analysis.window} 期（实际用 ${last.analysis.sampleSize} 期）${
@@ -1072,7 +1213,7 @@ function candidatesView() {
           </div>
           ${
             c.detail === b.id
-              ? `${batchGroupsHtml(b)}${tradeoffHtml(b.tradeoff)}${b.review ? batchReviewHtml(b.review) : ''}`
+              ? `${batchGroupsHtml(b)}${tradeoffHtml(b.tradeoff)}${analysisExplainHtml(b)}${b.review ? batchReviewHtml(b.review) : ''}`
               : ''
           }
         </div>`
@@ -1244,23 +1385,55 @@ function statsView() {
     ${hitsCard(state.analytics, state.game)}`;
 }
 
+function aiKeyCard() {
+  const a = state.ai;
+  return `
+    <section class="card">
+      <h2>接入 AI</h2>
+      <p class="muted small">AI 使用你自己的 DeepSeek API Key。默认只存在本页内存（关闭页面即失效），勾选"记住"才写入这台浏览器的本地存储；两种情况都不会上传到任何服务器，也不会写进备份文件。</p>
+      <label class="field">DeepSeek API Key
+        <input id="ai-key" type="password" placeholder="sk-..." autocomplete="new-password" spellcheck="false" value="${esc(
+          a.keyDraft || ''
+        )}" />
+      </label>
+      <div class="form-inline">
+        <label>模型<input id="ai-model" type="text" list="ai-model-list" value="${esc(
+          a.modelDraft || ai.getModel()
+        )}" placeholder="deepseek-v4-flash" autocomplete="off" />
+          <datalist id="ai-model-list">
+            ${KNOWN_MODELS.map((m) => `<option value="${esc(m)}"></option>`).join('')}
+          </datalist>
+        </label>
+      </div>
+      <label class="check-row"><input id="ai-remember" type="checkbox" ${
+        a.remember ? 'checked' : ''
+      } /> 记住密钥（这台浏览器下次打开不用重填）</label>
+      <div class="actions">
+        <button class="btn primary" data-act="ai-save-key">保存并验证</button>
+        <button class="btn" data-act="ai-models">拉取可用模型</button>
+        <a class="btn" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去获取 Key</a>
+      </div>
+      ${
+        a.models.length
+          ? `<div class="model-list">${a.models
+              .map(
+                (id) =>
+                  `<button class="chip" data-act="ai-pick-model" data-model="${esc(id)}">${esc(id)}</button>`
+              )
+              .join('')}</div>
+             <p class="muted small">以上是你这个账号实际可用的模型（点击即选用）。</p>`
+          : ''
+      }
+      ${a.notice ? `<p class="small ${a.error ? 'bad-text' : 'ok-text'}">${esc(a.notice)}</p>` : ''}
+      ${a.error ? `<p class="small bad-text">${esc(a.error)}</p>` : ''}
+      <p class="muted small">费用由你的 DeepSeek 账户承担。一次「AI 分析推荐」约 ¥0.004（v4-flash 官方价），每次都会在结果里显示实际 tokens 与估算金额。</p>
+    </section>`;
+}
+
 function aiView() {
   const a = state.ai;
   if (!ai.hasKey()) {
-    return `
-      <section class="card">
-        <h2>接入 AI 助手</h2>
-        <p class="muted small">AI 使用你自己提供的 DeepSeek API Key，只保存在这台浏览器里，不会上传到任何服务器。</p>
-        <label class="field">DeepSeek API Key
-          <input id="ai-key" type="password" placeholder="sk-..." value="${esc(a.keyDraft || '')}" autocomplete="off" />
-        </label>
-        <div class="actions">
-          <button class="btn primary" data-act="ai-save-key">保存并验证</button>
-          <a class="btn" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去获取 Key</a>
-        </div>
-        <p class="muted small">Key 存在浏览器 localStorage：同一浏览器上的其他脚本或扩展理论上可读取。请用可随时吊销的 Key，不用时点「清除密钥」。费用由你的 DeepSeek 账户承担。</p>
-        ${a.notice ? `<p class="small ${a.error ? 'bad-text' : 'ok-text'}">${esc(a.notice)}</p>` : ''}
-      </section>`;
+    return aiKeyCard();
   }
 
   const messages = a.messages
@@ -1278,11 +1451,28 @@ function aiView() {
       <div class="form-head">
         <strong>AI 助手</strong>
         <div class="inline-actions">
-          <button class="link" data-act="ai-verify">验证密钥</button>
+          <span class="key-chip">${esc(ai.maskedKey())} · ${esc(ai.getModel())}</span>
+          <button class="link" data-act="ai-verify">验证</button>
+          <button class="link" data-act="ai-models">换模型</button>
           <button class="link" data-act="ai-reset">新对话</button>
           <button class="link" data-act="ai-clear-key">清除密钥</button>
         </div>
       </div>
+      ${
+        ai.keyMode() === 'session'
+          ? '<p class="muted small">密钥只在本次会话有效（关掉页面就会清空）。</p>'
+          : ''
+      }
+      ${
+        state.ai.models.length
+          ? `<div class="model-list">${state.ai.models
+              .map(
+                (id) =>
+                  `<button class="chip" data-act="ai-pick-model" data-model="${esc(id)}">${esc(id)}</button>`
+              )
+              .join('')}</div>`
+          : ''
+      }
       ${a.error ? `<p class="small bad-text">${esc(a.error)}</p>` : ''}
       <div class="chat-body">
         ${messages || '<p class="muted small">可以问：最新一期开奖是多少、我买了哪些号码、快乐8 中 8 个多少钱、某期适用哪版规则。</p>'}
@@ -1863,11 +2053,77 @@ async function onAction(act, el) {
       return;
     }
     state.candidates.last = res.batch;
-    // 把实际用到的种子回填，下次能复现同一批
-    state.candidates.form = { ...f, seed: String(res.batch.randomSeed) };
+    // 不回填种子！回填会让下一次点「生成」继续用同一个种子 → 得到一模一样的号码，
+    // 这正是"随机选号不随机"的根源。种子只作为结果展示，想复现需显式点「复现这批」。
+    state.candidates.form = { ...f, seed: '' };
     await refreshAll();
     const crowd = res.batch.tradeoff ? `，平均拥挤指数 ${res.batch.tradeoff.avgCrowdIndex}` : '';
-    notify(`已生成 ${res.batch.count} 注（种子 ${res.batch.randomSeed}${crowd}）`, 'ok');
+    notify(`已生成 ${res.batch.count} 注（随机种子 ${res.batch.randomSeed}${crowd}）`, 'ok');
+    return;
+  }
+  if (act === 'cand-ai') {
+    const f = readCandForm();
+    state.candidates.form = f;
+    state.candidates.aiError = '';
+    state.candidates.aiBusy = true;
+    render();
+
+    try {
+      if (!ai.hasKey()) throw new Error('还没有填 DeepSeek 密钥：去「AI」页填一个再来');
+      const gateNow = await repo.gateState();
+      if (!gateNow.aiFutureNumber) {
+        throw new Error('AI 生成未开启：重新开启候选功能时勾选"同时允许 AI 助手调用"');
+      }
+
+      const built = await repo.buildAiBrief(state.game, Number(f.window) || 0);
+      if (!built.ok) throw new Error(built.message);
+
+      const adv = await ai.recommend({ briefText: built.text, game: state.game });
+      if (!adv.ok) throw new Error(adv.message || 'AI 返回无法解析');
+
+      const res = await repo.generateCandidateBatch({
+        game: state.game,
+        strategy: 'analyzed',
+        count: f.count,
+        targetIssue: f.targetIssue || undefined,
+        analysis: { ...buildAnalysisInput(f), ...adv.advice },
+        advisor: {
+          provider: 'deepseek',
+          model: adv.model,
+          promptVersion: adv.promptVersion,
+          rationale: adv.rationale,
+          advice: adv.advice,
+          warnings: adv.warnings || [],
+          usage: adv.usage,
+          costCny: adv.cost ? adv.cost.cny : null,
+          sampleSize: built.brief.windowUsed,
+          createdAt: new Date().toISOString(),
+        },
+      });
+
+      if (!res.ok) throw new Error(res.message);
+
+      state.candidates.last = res.batch;
+      state.candidates.form = { ...f, seed: '' };
+      await refreshAll();
+      notify(
+        `AI 已给出权重并生成 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}）`,
+        'ok'
+      );
+    } catch (err) {
+      state.candidates.aiError = err.message;
+    } finally {
+      state.candidates.aiBusy = false;
+      render();
+    }
+    return;
+  }
+  if (act === 'cand-use-seed') {
+    const batch = (state.candidates.batches || []).find((b) => b.id === id) || state.candidates.last;
+    if (!batch) return notify('找不到这批记录', 'bad');
+    state.candidates.form = { ...state.candidates.form, seed: String(batch.randomSeed) };
+    render();
+    notify(`已填入种子 ${batch.randomSeed}，再点「生成」会复现同一批号码`, 'ok');
     return;
   }
   if (act === 'cand-import') {
@@ -1896,15 +2152,32 @@ async function onAction(act, el) {
 
   if (act === 'ai-save-key') {
     const input = document.getElementById('ai-key');
+    const rememberEl = document.getElementById('ai-remember');
+    const modelEl = document.getElementById('ai-model');
+    const remember = rememberEl ? !!rememberEl.checked : true;
+    state.ai.remember = remember;
+
     try {
-      ai.setKey(input ? input.value : '');
+      const wantedModel = modelEl ? String(modelEl.value || '').trim() : '';
+      if (wantedModel) ai.setModel(wantedModel);
+
+      const masked = ai.setKey(input ? input.value : '', { remember });
       state.ai.keyDraft = '';
       state.ai.error = '';
+      state.ai.notice = '';
+
+      if (wantedModel && ai.getModel() !== wantedModel) {
+        state.ai.error = `模型名「${wantedModel}」不合法（需 deepseek- 开头），已回退为 ${ai.getModel()}`;
+      }
+
       const check = await ai.verifyKey();
-      state.ai.notice = check.ok ? `密钥可用（模型 ${check.model}）` : '';
       if (!check.ok) {
         state.ai.error = check.message;
-        state.ai.notice = `已保存，但验证失败：${check.message}`;
+        state.ai.notice = `已保存（${masked}），但验证失败`;
+      } else {
+        state.ai.notice = `密钥可用：${masked} · ${check.model}${
+          remember ? '（已记住）' : '（仅本次会话）'
+        }`;
       }
       render();
       if (check.ok) notify('密钥已保存并验证通过', 'ok');
@@ -1914,10 +2187,36 @@ async function onAction(act, el) {
     }
     return;
   }
+  if (act === 'ai-models') {
+    try {
+      const res = await ai.listModels();
+      state.ai.models = res.models;
+      state.ai.error = '';
+      state.ai.notice = res.models.length
+        ? `拉到 ${res.models.length} 个可用模型`
+        : '接口没有返回模型列表，可以手动填模型名';
+      render();
+    } catch (err) {
+      state.ai.error = err.message;
+      state.ai.models = [];
+      render();
+    }
+    return;
+  }
+  if (act === 'ai-pick-model') {
+    const name = el.dataset.model || '';
+    ai.setModel(name);
+    state.ai.modelDraft = ai.getModel();
+    state.ai.notice = `已选用模型 ${ai.getModel()}`;
+    state.ai.error = '';
+    render();
+    notify(`已切换到 ${ai.getModel()}`, 'ok');
+    return;
+  }
   if (act === 'ai-clear-key') {
     if (!confirm('清除本机保存的密钥？清除后 AI 不可用，其他功能不受影响。')) return;
     ai.clearKey();
-    state.ai = { messages: [], busy: false, error: '', keyDraft: '', notice: '' };
+    state.ai = { messages: [], busy: false, error: '', keyDraft: '', notice: '', remember: true, modelDraft: '', models: [] };
     render();
     notify('已清除密钥', 'ok');
     return;
@@ -2083,6 +2382,7 @@ async function boot() {
     // 网络/存储不可用时不能把整个页面拖垮（无痕模式、离线打开都会走到这里）
     state.lastError = `自动同步失败：${err.message}`;
   }
+
 
 
 

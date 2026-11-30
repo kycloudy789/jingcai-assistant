@@ -15,8 +15,11 @@ const { buildSystemPrompt, FINALIZE_INSTRUCTION, SYSTEM_PROMPT_VERSION } = requi
 const { getToolSchemas } = require('../../shared/ai/tools');
 const { runToolLoop } = require('../../shared/ai/orchestrator');
 const { createExecutors } = require('../../shared/cloud/aiTools');
+const { buildAdvisorMessages, parseAdvice, ADVISOR_PROMPT_VERSION } = require('../../shared/ai/advisor');
+const { costOf, estimateBeforeCall, formatCny } = require('../../shared/ai/pricing');
 const {
   ENDPOINT,
+  MODELS_ENDPOINT,
   LIMITS,
   isAcceptableModel,
   buildRequestBody,
@@ -27,8 +30,23 @@ const {
 const { createLocalDb } = require('./localdb');
 
 const KEY_STORAGE = 'jc:deepseek_key';
+
+/** 只显示前后各几位，中间一律打码——界面上永远不出现完整 Key */
+function maskKey(key) {
+  const k = String(key || '');
+  if (!k) return '';
+  if (k.length <= 10) return '••••••';
+  return `${k.slice(0, 3)}••••••${k.slice(-4)}`;
+}
+
+/** 任何要显示的错误文本都先过这一层，避免 Key 意外出现在界面里 */
+function redact(text) {
+  return String(text || '').replace(/sk-[A-Za-z0-9_-]{6,}/g, 'sk-••••••');
+}
 const MODEL_STORAGE = 'jc:deepseek_model';
-const DEFAULT_MODEL = 'deepseek-flash';
+/** 官方文档当前的模型名是 deepseek-v4-flash / v4-pro；v4.1 如账号已开通可直接填 */
+const DEFAULT_MODEL = 'deepseek-v4-flash';
+const KNOWN_MODELS = ['deepseek-v4-flash', 'deepseek-v4.1-flash', 'deepseek-v4-pro'];
 
 function createAi(options = {}) {
   const {
@@ -58,19 +76,40 @@ function createAi(options = {}) {
     }
   }
 
-  const getKey = () => readRaw(KEY_STORAGE).trim();
-  const hasKey = () => getKey().length > 0;
+  // 默认只存内存（关掉页面即失效），用户明确勾选"记住"才写 localStorage。
+  let sessionKey = '';
 
-  function setKey(raw) {
+  const getKey = () => (readRaw(KEY_STORAGE) || sessionKey).trim();
+  const hasKey = () => getKey().length > 0;
+  const keyMode = () => (readRaw(KEY_STORAGE).trim() ? 'saved' : sessionKey ? 'session' : 'none');
+  const maskedKey = () => maskKey(getKey());
+
+  /**
+   * @param {string} raw
+   * @param {{remember?: boolean}} [options] remember=false 时只在本次会话有效
+   */
+  function setKey(raw, options = {}) {
     const key = String(raw || '').trim();
     if (key.length < 20) {
       throw Object.assign(new Error('密钥看起来太短，请检查是否复制完整'), { code: 'BAD_KEY' });
     }
-    writeRaw(KEY_STORAGE, key);
-    return key;
+    if (/[ \t\r\n]/.test(key)) {
+      throw Object.assign(new Error('密钥里包含空格或换行，请重新复制'), { code: 'BAD_KEY' });
+    }
+    if (options.remember === false) {
+      sessionKey = key;
+      writeRaw(KEY_STORAGE, null);
+    } else {
+      sessionKey = '';
+      writeRaw(KEY_STORAGE, key);
+    }
+    return maskKey(key);
   }
 
-  const clearKey = () => writeRaw(KEY_STORAGE, null);
+  function clearKey() {
+    sessionKey = '';
+    writeRaw(KEY_STORAGE, null);
+  }
 
   function getModel() {
     const saved = readRaw(MODEL_STORAGE);
@@ -81,7 +120,7 @@ function createAi(options = {}) {
     writeRaw(MODEL_STORAGE, isAcceptableModel(name) ? name : DEFAULT_MODEL);
   }
 
-  async function callModel(messages, tools) {
+  async function callModel(messages, tools, options = {}) {
     const key = getKey();
     if (!key) {
       throw Object.assign(new Error('还没有填写 DeepSeek 密钥'), { code: 'AI_NO_KEY' });
@@ -90,7 +129,13 @@ function createAi(options = {}) {
       throw Object.assign(new Error('当前环境不支持网络请求'), { code: 'AI_NO_FETCH' });
     }
 
-    const body = buildRequestBody({ model: getModel(), messages, tools });
+    const body = buildRequestBody({
+      model: getModel(),
+      messages,
+      tools,
+      temperature: options.temperature,
+      maxTokens: options.maxTokens,
+    });
     let res;
     try {
       res = await fetchImpl(ENDPOINT, {
@@ -113,7 +158,7 @@ function createAi(options = {}) {
         text = '';
       }
       const mapped = mapHttpError(res.status, text);
-      throw Object.assign(new Error(mapped.message), { code: mapped.code });
+      throw Object.assign(new Error(redact(mapped.message)), { code: mapped.code });
     }
 
     let payload;
@@ -184,6 +229,71 @@ function createAi(options = {}) {
     };
   }
 
+  /** 拉取账号实际可用的模型列表（确认真实模型名，避免瞎猜） */
+  async function listModels() {
+    const key = getKey();
+    if (!key) throw Object.assign(new Error('还没有填写 DeepSeek 密钥'), { code: 'AI_NO_KEY' });
+    if (!fetchImpl) throw Object.assign(new Error('当前环境不支持网络请求'), { code: 'AI_NO_FETCH' });
+
+    let res;
+    try {
+      res = await fetchImpl(MODELS_ENDPOINT, { method: 'GET', headers: { Authorization: `Bearer ${key}` } });
+    } catch (err) {
+      throw Object.assign(new Error('网络请求失败（可能是网络或跨域限制）'), { code: 'AI_NETWORK' });
+    }
+    if (!res.ok) {
+      let text = '';
+      try {
+        text = await res.text();
+      } catch (err) {
+        text = '';
+      }
+      const mapped = mapHttpError(res.status, text);
+      throw Object.assign(new Error(redact(mapped.message)), { code: mapped.code });
+    }
+    const payload = await res.json();
+    const models = (payload && Array.isArray(payload.data) ? payload.data : [])
+      .map((m) => m && m.id)
+      .filter(Boolean);
+    return { ok: true, models };
+  }
+
+  /**
+   * 让模型输出筛选权重（不输出号码）。
+   * @param {{briefText:string, game:'ssq'|'kl8'}} input
+   */
+  async function recommend(input) {
+    if (!hasKey()) {
+      throw Object.assign(new Error('还没有填写 DeepSeek 密钥，先去「AI」页填一个'), { code: 'AI_NO_KEY' });
+    }
+    const briefText = String((input && input.briefText) || '');
+    if (!briefText) {
+      throw Object.assign(new Error('缺少统计摘要，无法让 AI 分析'), { code: 'AI_NO_BRIEF' });
+    }
+
+    const messages = buildAdvisorMessages(briefText);
+    const out = await callModel(messages, null, { temperature: 0.5, maxTokens: 900 });
+    const parsed = parseAdvice(out.content, { game: input.game });
+    if (!parsed.ok) {
+      return { ok: false, code: parsed.code, message: parsed.message, raw: redact(out.content).slice(0, 400) };
+    }
+
+    const model = getModel();
+    const cost = costOf(model, out.usage);
+    return {
+      ok: true,
+      model,
+      advice: parsed.advice,
+      rationale: parsed.rationale,
+      warnings: parsed.warnings,
+      usage: out.usage || null,
+      cost,
+      costText: formatCny(cost.cny),
+      promptVersion: ADVISOR_PROMPT_VERSION,
+      estimate: estimateBeforeCall(model, briefText.length + 1200),
+    };
+  }
+
   /** 用一条极短的请求验证密钥是否可用 */
   async function verifyKey() {
     if (!hasKey()) {
@@ -203,7 +313,30 @@ function createAi(options = {}) {
     }
   }
 
-  return { getKey, hasKey, setKey, clearKey, getModel, setModel, chat, verifyKey, callModel };
+  return {
+    getKey,
+    hasKey,
+    setKey,
+    clearKey,
+    getModel,
+    setModel,
+    keyMode,
+    maskedKey,
+    chat,
+    recommend,
+    listModels,
+    verifyKey,
+    callModel,
+  };
 }
 
-module.exports = { createAi, KEY_STORAGE, MODEL_STORAGE, DEFAULT_MODEL, ENDPOINT };
+module.exports = {
+  createAi,
+  KEY_STORAGE,
+  MODEL_STORAGE,
+  DEFAULT_MODEL,
+  KNOWN_MODELS,
+  ENDPOINT,
+  maskKey,
+  redact,
+};

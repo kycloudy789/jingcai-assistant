@@ -5,6 +5,7 @@
  */
 
 const ENDPOINT = 'https://api.deepseek.com/chat/completions';
+const MODELS_ENDPOINT = 'https://api.deepseek.com/models';
 
 const LIMITS = {
   maxInputChars: 1000,
@@ -109,6 +110,7 @@ function validateUserMessage(text) {
 
 module.exports = {
   ENDPOINT,
+  MODELS_ENDPOINT,
   LIMITS,
   isAcceptableModel,
   buildRequestBody,

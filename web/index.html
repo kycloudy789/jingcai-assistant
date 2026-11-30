@@ -4,6 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
+    <!--
+      CSP：只允许加载本站脚本，只允许向 DeepSeek 发请求。
+      目的：把"注入一段脚本读走 localStorage 里的 API Key"这条路堵住。
+      GitHub Pages 不能自定义响应头，所以用 meta 形式；frame-ancestors 在 meta 下无效，此处省略。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.deepseek.com; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
     <title>竞彩助手 · 双色球 / 快乐8 选十 本地档案</title>
     <meta
       name="description"
@@ -16,17 +25,7 @@
     <div id="app" class="app">
       <noscript>需要开启 JavaScript 才能使用。</noscript>
     </div>
-    <script>
-      window.addEventListener('error', function (e) {
-        var el = document.getElementById('app');
-        if (el && !el.dataset.ready) {
-          el.innerHTML =
-            '<div class="card"><strong>页面初始化失败</strong><p class="muted small">' +
-            String((e && (e.message || e.error)) || '未知错误') +
-            '</p><p class="muted small">若是首次打开，请确认浏览器允许本地存储（无痕模式可能禁用 IndexedDB）。</p></div>';
-        }
-      });
-    </script>
+    <script src="./error-guard.js"></script>
     <script src="./dist/app.js"></script>
   </body>
 </html>

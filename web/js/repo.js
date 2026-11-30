@@ -10,6 +10,7 @@ const { resolveRuleVersion } = require('../../shared/rules/registry');
 const { judgeTicket } = require('../../shared/rules/judge');
 const { resolveCandidateGate, COMPLIANCE_STATUS } = require('../../shared/security/access');
 const candidatesDomain = require('../../shared/domain/candidates');
+const briefDomain = require('../../shared/domain/brief');
 const analyticsDomain = require('../../shared/domain/analytics');
 const {
   buildTicketDraft,
@@ -331,8 +332,8 @@ async function generateCandidateBatch(input) {
   // 分析选号需要近期开奖（冷号、上期重号）；其余策略不读数据，保持零依赖
   let recentDraws = [];
   if ((input && input.strategy) === 'analyzed') {
-    // 多取一些：分析窗口可选 30/50/100，具体用多少期由 domain 按 window 截取
-    recentDraws = await listDraws((input && input.game) || GAME.SSQ, 100);
+    // 分析窗口最大 3000 期，这里必须给足，否则选了"近 1000 期"实际只有 100 期
+    recentDraws = await listDraws((input && input.game) || GAME.SSQ, 5000);
   }
 
   const res = candidatesDomain.generateCandidates({
@@ -343,7 +344,9 @@ async function generateCandidateBatch(input) {
   });
   if (!res.ok) return res;
 
-  const batch = await saveCandidateBatch(res.batch);
+  // AI 推荐时把"模型给了什么权重、花了多少钱"一起留痕，方便事后复盘
+  const extra = input && input.advisor ? { advisor: input.advisor } : {};
+  const batch = await saveCandidateBatch({ ...res.batch, ...extra });
   return { ok: true, batch };
 }
 
@@ -497,6 +500,14 @@ async function drawInfoMap() {
   return map;
 }
 
+/** 给 AI 的统计摘要（全量历史压缩成几百 token） */
+async function buildAiBrief(game, window) {
+  const draws = await listDraws(game || GAME.SSQ, 5000);
+  const brief = briefDomain.buildBrief(game || GAME.SSQ, draws, { window: Number(window) || 0 });
+  if (!brief.ok) return brief;
+  return { ok: true, brief, text: briefDomain.briefToText(brief) };
+}
+
 /** 统计：开奖结构 + 个人命中分布（只读，纯函数在 shared/domain/analytics.js） */
 async function analytics(game, window) {
   const [draws, checks] = await Promise.all([
@@ -611,6 +622,7 @@ module.exports = {
   gateState,
   setCandidateGate,
   generateCandidateBatch,
+  buildAiBrief,
   saveCandidateBatch,
   listCandidates,
   deleteCandidateBatch,

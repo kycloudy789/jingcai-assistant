@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createAi, KEY_STORAGE } = require('../web/js/ai');
+const { createAi, KEY_STORAGE, DEFAULT_MODEL } = require('../web/js/ai');
 
 function fakeStorage() {
   const map = new Map();
@@ -123,7 +123,7 @@ test('一次工具调用后作答，且请求带 Authorization 与工具定义',
   const body = JSON.parse(first.init.body);
   assert.ok(Array.isArray(body.tools) && body.tools.length === 7, '应下发 7 个只读工具');
   assert.equal(body.tool_choice, 'auto');
-  assert.equal(body.model, 'deepseek-flash');
+  assert.equal(body.model, DEFAULT_MODEL);
 
   // 第二次请求必须带上工具结果，模型才能据此作答
   const second = JSON.parse(calls[1].init.body);
@@ -193,7 +193,7 @@ test('verifyKey：可用时返回模型名，缺 Key 时给出可读原因', asy
   ai.setKey('sk-0123456789abcdef0123456789abcdef');
   const ok = await ai.verifyKey();
   assert.equal(ok.ok, true);
-  assert.equal(ok.model, 'deepseek-flash');
+  assert.equal(ok.model, DEFAULT_MODEL);
 });
 
 test('网络异常映射为 AI_NETWORK，不抛出原始错误', async () => {
@@ -217,9 +217,9 @@ test('空消息被拒绝', async () => {
 test('模型名可配置但只接受 deepseek-* 形式', () => {
   const storage = fakeStorage();
   const ai = createAi({ store: fakeStore(), storage, fetchImpl: async () => okResponse(REPLY('x')) });
-  assert.equal(ai.getModel(), 'deepseek-flash');
+  assert.equal(ai.getModel(), DEFAULT_MODEL);
   ai.setModel('gpt-4o');
-  assert.equal(ai.getModel(), 'deepseek-flash', '非法模型名回落到默认');
+  assert.equal(ai.getModel(), DEFAULT_MODEL, '非法模型名回落到默认');
   ai.setModel('deepseek-v4-pro');
   assert.equal(ai.getModel(), 'deepseek-v4-pro');
 });

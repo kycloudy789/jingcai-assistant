@@ -423,3 +423,77 @@ test('分析选号：窗口支持 200 / 300（需要更多历史）', () => {
     assert.equal(r.batch.analysis.sampleSize, w);
   }
 });
+
+/* ---------------- 可解释性：区间来源与筛选漏斗 ---------------- */
+
+test('分析选号：和值区间来自所选窗口的历史分位，而不是写死 75–130', () => {
+  const draws = makeDraws(200);
+  const r = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.ANALYZED,
+    count: 1,
+    seed: 'range-src',
+    recentDraws: draws,
+    analysis: { window: 100 },
+  });
+  assert.equal(r.ok, true);
+  const a = r.batch.analysis;
+  assert.equal(a.rangeSource.sum, 'history');
+  assert.equal(a.rangeSource.sumSample, 100);
+  assert.ok(a.sumRange[0] < a.sumRange[1]);
+  // 手动指定时来源应标成 user，且以用户为准
+  const manual = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.ANALYZED,
+    count: 1,
+    seed: 'range-user',
+    recentDraws: draws,
+    analysis: { window: 100, sumRange: [90, 110] },
+  });
+  assert.deepEqual(manual.batch.analysis.sumRange, [90, 110]);
+  assert.equal(manual.batch.analysis.rangeSource.sum, 'user');
+});
+
+test('分析选号：漏斗数字自洽（采样 ≥ 结构合格 ≥ 最终选中）', () => {
+  const draws = makeDraws(300);
+  const r = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.ANALYZED,
+    count: 3,
+    seed: 'funnel-check',
+    recentDraws: draws,
+    previousDraw: draws[0],
+    analysis: { window: 200 },
+  });
+  assert.equal(r.ok, true);
+  const f = r.batch.analysis.funnel;
+  assert.equal(f.sampled, 600 * 3, '每注采 600 组');
+  assert.ok(f.structurePassed <= f.sampled);
+  assert.ok(f.structurePassed > 0, '结构合格数不该是 0');
+  assert.ok(f.overlapRejected <= f.structurePassed);
+  assert.equal(r.batch.groups.length, 3);
+  for (const g of r.batch.groups) {
+    assert.ok(typeof g.objective === 'number', '每注都要有目标值，才能解释为什么是它');
+    assert.ok(g.objective >= g.crowd.index, '目标值 = 拥挤度 + 非负惩罚');
+  }
+});
+
+test('分析选号：快乐8 不再因为"避开上期 20 个号"而几乎抽不出组合', () => {
+  const kl8Draws = makeDraws(60).map((d, i) => ({
+    issue: String(2026200 + i),
+    numbers: { red: [], blue: null, kl8: Array.from({ length: 20 }, (_, k) => ((k * 7 + i * 3) % 80) + 1) },
+  }));
+  const r = generateCandidates({
+    game: 'kl8',
+    strategy: STRATEGY.ANALYZED,
+    count: 5,
+    seed: 'kl8-pool',
+    recentDraws: kl8Draws,
+    previousDraw: kl8Draws[0],
+    analysis: { window: 50 },
+  });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.batch.groups.length, 5);
+  const f = r.batch.analysis.funnel;
+  assert.ok(f.structurePassed > 20, `结构合格只有 ${f.structurePassed}，号池预过滤可能没生效`);
+});

@@ -349,7 +349,56 @@ const ANALYSIS_WINDOWS = [30, 50, 100, 200, 300, 1000, 3000];
 /** 每注采多少个候选再挑最优；越大越"冷门"，也越慢（本地毫秒级） */
 const ANALYSIS_SAMPLES = 600;
 
-function normalizeAnalysisParams(game, raw) {
+/** 线性插值分位（sorted 必须已升序） */
+function quantile(sorted, q) {
+  if (!sorted.length) return null;
+  const pos = (sorted.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  const next = sorted[base + 1];
+  if (next === undefined) return sorted[base];
+  return sorted[base] + rest * (next - sorted[base]);
+}
+
+/**
+ * 从历史推导"结构区间"，让分析选号真的依赖数据，而不是写死 75–130。
+ * - 双色球：取近 window 期红球和值的 15%–85% 分位（实测样本）
+ * - 快乐8：一注是 10 个号，但开奖是 20 个号，直接取开奖和值会偏大，
+ *   所以用"10 选 10 个号的均值 ±1 个标准差"的理论区间（来源标注 theory）
+ */
+function deriveRanges(game, draws, window) {
+  const list = (draws || []).filter((d) => d && d.numbers).slice(0, window);
+  if (game === GAME.KL8) {
+    const meta = GAME_META[GAME.KL8];
+    const k = meta.count;
+    const mean = (k * (meta.max + 1)) / 2;
+    const variance = (k * (meta.max - k) * (meta.max + 1) * (meta.max - k + 1)) / ((meta.max - 1) * 12);
+    const sd = Math.sqrt(variance);
+    return {
+      sumRange: [Math.round(mean - 1.04 * sd), Math.round(mean + 1.04 * sd)],
+      sampleSize: list.length,
+      source: 'theory',
+    };
+  }
+
+  if (list.length < 20) return null; // 样本太少，分位数没有意义
+  const sums = [];
+  for (const d of list) {
+    const main = mainOf(game, d.numbers);
+    if (Array.isArray(main) && main.length) sums.push(main.reduce((a, n) => a + n, 0));
+  }
+  if (sums.length < 20) return null;
+  const sorted = sums.slice().sort((a, b) => a - b);
+  return {
+    sumRange: [Math.floor(quantile(sorted, 0.15)), Math.ceil(quantile(sorted, 0.85))],
+    sampleSize: sorted.length,
+    source: 'history',
+    median: Math.round(quantile(sorted, 0.5)),
+  };
+}
+
+function normalizeAnalysisParams(game, raw, context) {
+  const derived = context && context.derived ? context.derived : null;
   const src = raw || {};
   const meta = GAME_META[game];
   const count = game === GAME.SSQ ? meta.redCount : meta.count;
@@ -383,10 +432,13 @@ function normalizeAnalysisParams(game, raw) {
     return { ok: false, code: CODE.BAD_ANALYSIS, message: 'window 只能是 30 / 50 / 100 / 200 / 300 / 1000 / 3000' };
   }
 
-  const sumRange = rangeOr(src.sumRange, game === GAME.SSQ ? [75, 130] : [300, 500]);
+  const fallbackSum = game === GAME.SSQ ? [75, 130] : [300, 500];
+  const derivedSum = derived && derived.sumRange ? derived.sumRange : null;
+  const sumRange = rangeOr(src.sumRange, derivedSum || fallbackSum);
   if (!sumRange) {
     return { ok: false, code: CODE.BAD_ANALYSIS, message: 'sumRange 需要 [最小, 最大] 且最小 ≤ 最大' };
   }
+  const sumSource = src.sumRange ? 'user' : derivedSum ? derived.source : 'default';
 
   const oddRange = rangeOr(src.oddRange, game === GAME.SSQ ? [2, 4] : [4, 6]);
   if (!oddRange || oddRange[1] > count) {
@@ -403,6 +455,12 @@ function normalizeAnalysisParams(game, raw) {
       window,
       sumRange,
       oddRange,
+      rangeSource: {
+        sum: sumSource,
+        sumSample: derived ? derived.sampleSize : 0,
+        sumMedian: derived && derived.median ? derived.median : null,
+        odd: src.oddRange ? 'user' : 'default',
+      },
     },
   };
 }
@@ -455,22 +513,40 @@ function buildAnalyzedGroup(options) {
   const { game, rng, include, exclude, blueFixed, analysis, coldSet, prevSet, previousDraw, chosen } = options;
   const maxOverlap = game === GAME.SSQ ? 3 : 6;
   const center = SUM_CENTER[game];
+  const stats = { sampled: 0, structurePassed: 0, overlapRejected: 0, crowdRejected: 0 };
   let best = null;
+
+  // 把"上期号码"直接从上号池里剔掉，而不是每抽一组再判一次：
+  // 快乐8 上期有 20 个号，事后拒绝的通过率只有 0.7%，采样 600 次也出不了几组。
+  // include 里明确要求的号不受影响（用户显式指定优先）。
+  let poolExclude = exclude;
+  if (analysis.avoidRepeat && prevSet.size) {
+    const keep = new Set(include);
+    poolExclude = Array.from(new Set(exclude.concat(Array.from(prevSet).filter((n) => !keep.has(n)))));
+  }
 
   for (let i = 0; i < ANALYSIS_SAMPLES; i += 1) {
     const built =
       game === GAME.SSQ
-        ? buildSsqGroup({ strategy: STRATEGY.RANDOM, include, exclude, blueFixed, rng })
-        : buildKl8Group({ strategy: STRATEGY.RANDOM, include, exclude, rng });
+        ? buildSsqGroup({ strategy: STRATEGY.RANDOM, include, exclude: poolExclude, blueFixed, rng })
+        : buildKl8Group({ strategy: STRATEGY.RANDOM, include, exclude: poolExclude, rng });
     if (!built) break;
+    stats.sampled += 1;
 
     const main = mainOf(game, built.numbers);
     if (!passesAnalysis(game, built.numbers, analysis, coldSet, prevSet)) continue;
-    if (chosen.some((prev) => overlapCount(prev, main) > maxOverlap)) continue;
+    stats.structurePassed += 1;
+    if (chosen.some((prev) => overlapCount(prev, main) > maxOverlap)) {
+      stats.overlapRejected += 1;
+      continue;
+    }
 
     const crowd = crowdIndex(game, built.numbers, { previousDraw });
     if (!crowd.ok) continue;
-    if (crowd.index > analysis.maxCrowdIndex) continue;
+    if (crowd.index > analysis.maxCrowdIndex) {
+      stats.crowdRejected += 1;
+      continue;
+    }
 
     // 纯取最冷会让每注都挤到"全大号"那一角，结构就崩了。
     // 所以目标函数是「拥挤度 + 和值偏离惩罚」——这就是"两者兼顾"的具体含义。
@@ -481,7 +557,7 @@ function buildAnalyzedGroup(options) {
       best = { numbers: built.numbers, crowd, objective: Math.round(objective * 10) / 10 };
     }
   }
-  return best;
+  return { picked: best, stats };
 }
 
 /* ---------------- 对外主函数 ---------------- */
@@ -578,11 +654,13 @@ function generateCandidates(input) {
   let prevSet = new Set();
 
   if (isAnalyzed) {
-    const normalized = normalizeAnalysisParams(game, src.analysis);
+    const recent = src.recentDraws || [];
+    // 先用历史算"常见形态区间"，再让用户参数覆盖它
+    const derived = deriveRanges(game, recent, Number((src.analysis && src.analysis.window) || ANALYSIS_DEFAULTS.window));
+    const normalized = normalizeAnalysisParams(game, src.analysis, { derived });
     if (!normalized.ok) return normalized;
     analysisParams = normalized.params;
 
-    const recent = src.recentDraws || [];
     const coldInfo = coldNumbers(game, recent, analysisParams.window);
     if (!coldInfo.ok) return coldInfo;
     coldList = coldInfo.cold;
@@ -606,11 +684,13 @@ function generateCandidates(input) {
     }
   }
 
+  const funnel = { sampled: 0, structurePassed: 0, overlapRejected: 0, crowdRejected: 0 };
+
   for (let i = 0; i < count; i += 1) {
     let built = null;
 
     if (isAnalyzed) {
-      const picked = buildAnalyzedGroup({
+      const { picked, stats } = buildAnalyzedGroup({
         game,
         rng,
         include: inc.list,
@@ -622,8 +702,14 @@ function generateCandidates(input) {
         previousDraw,
         chosen,
       });
+      for (const key of Object.keys(funnel)) funnel[key] += stats[key] || 0;
       if (picked) {
-        built = { numbers: picked.numbers, key: groupKey(game, picked.numbers), crowd: picked.crowd };
+        built = {
+          numbers: picked.numbers,
+          key: groupKey(game, picked.numbers),
+          crowd: picked.crowd,
+          objective: picked.objective,
+        };
       }
     } else {
       let attempts = 0;
@@ -672,6 +758,7 @@ function generateCandidates(input) {
               levelText: built.crowd.levelText,
               factors: built.crowd.factors.map((f) => f.label),
             },
+            ...(typeof built.objective === 'number' ? { objective: built.objective } : {}),
           }
         : {}),
     });
@@ -697,6 +784,7 @@ function generateCandidates(input) {
             coldNumbers: coldList,
             crowdModelVersion: CROWD_MODEL_VERSION,
             sampleCount: ANALYSIS_SAMPLES,
+            funnel,
             previousIssue: previousDraw ? previousDraw.issue || null : null,
           }
         : null,
