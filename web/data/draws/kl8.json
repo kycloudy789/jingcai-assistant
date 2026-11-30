@@ -1,10 +1,10 @@
 {
  "schema": "jingcai-draws@1",
  "game": "kl8",
- "generatedAt": "2026-11-29T19:41:40.705Z",
- "source": "https://www.500.com（第三方兜底；官方数据优先）",
- "sourceType": "third_party:500.com",
- "parserVersion": "thirdparty500@1.0.0",
+ "generatedAt": "2026-11-30T00:35:50.175Z",
+ "source": "https://www.cwl.gov.cn",
+ "sourceApi": "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice",
+ "parserVersion": "cwl_api@1.0.0",
  "count": 2140,
  "latestIssue": "2026319",
  "records": [
@@ -38,18 +38,49 @@
      79
     ]
    },
-   "prizeInfo": {},
+   "prizeInfo": {
+    "choose10": {
+     "hit10": {
+      "count": 1,
+      "amount": 5000000
+     },
+     "hit9": {
+      "count": 63,
+      "amount": 8000
+     },
+     "hit8": {
+      "count": 995,
+      "amount": 720
+     },
+     "hit7": {
+      "count": 11031,
+      "amount": 80
+     },
+     "hit6": {
+      "count": 80045,
+      "amount": 5
+     },
+     "hit5": {
+      "count": 367570,
+      "amount": 3
+     },
+     "hit0": {
+      "count": 315776,
+      "amount": 2
+     }
+    }
+   },
    "specialRuleStatus": "not_applicable",
    "ruleVersion": "kl8_2025_12_30",
-   "sourceUrl": "https://kaijiang.500.com/kl8.shtml",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/11/29/674759.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-29T19:41:40.702Z",
-   "verifiedBy": "third_party:500.com",
-   "salesAmount": null,
-   "poolAmount": null,
-   "rawHash": null
+   "verifiedAt": "2026-11-30T00:35:50.023Z",
+   "salesAmount": 103054678,
+   "poolAmount": 100435654.18,
+   "fixedPoolAmount": 233854545.56,
+   "rawHash": "7e0713fd1a56b4f776d2c47a926109b129bb6afc325df8bc5031a11bcf4d5d6a"
   },
   {
    "game": "kl8",
@@ -81,18 +112,49 @@
      80
     ]
    },
-   "prizeInfo": {},
+   "prizeInfo": {
+    "choose10": {
+     "hit10": {
+      "count": 1,
+      "amount": 5000000
+     },
+     "hit9": {
+      "count": 82,
+      "amount": 8000
+     },
+     "hit8": {
+      "count": 1139,
+      "amount": 720
+     },
+     "hit7": {
+      "count": 13074,
+      "amount": 80
+     },
+     "hit6": {
+      "count": 89772,
+      "amount": 5
+     },
+     "hit5": {
+      "count": 387767,
+      "amount": 3
+     },
+     "hit0": {
+      "count": 291297,
+      "amount": 2
+     }
+    }
+   },
    "specialRuleStatus": "not_applicable",
    "ruleVersion": "kl8_2025_12_30",
-   "sourceUrl": "https://kaijiang.500.com/kl8.shtml",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/11/28/674752.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-29T07:57:21.461Z",
-   "verifiedBy": "third_party:500.com",
-   "salesAmount": null,
-   "poolAmount": null,
-   "rawHash": null
+   "verifiedAt": "2026-11-30T00:35:50.023Z",
+   "salesAmount": 102360948,
+   "poolAmount": 100928544.42,
+   "fixedPoolAmount": 226665854.86,
+   "rawHash": "5c724fd0426032c6b6d9755022f9f1c708b8e82d9defd111e16ea89894bd9b8a"
   },
   {
    "game": "kl8",
@@ -124,18 +186,49 @@
      69
     ]
    },
-   "prizeInfo": {},
+   "prizeInfo": {
+    "choose10": {
+     "hit10": {
+      "count": 1,
+      "amount": 5000000
+     },
+     "hit9": {
+      "count": 59,
+      "amount": 8000
+     },
+     "hit8": {
+      "count": 1392,
+      "amount": 720
+     },
+     "hit7": {
+      "count": 16541,
+      "amount": 80
+     },
+     "hit6": {
+      "count": 119405,
+      "amount": 5
+     },
+     "hit5": {
+      "count": 539505,
+      "amount": 3
+     },
+     "hit0": {
+      "count": 364437,
+      "amount": 2
+     }
+    }
+   },
    "specialRuleStatus": "not_applicable",
    "ruleVersion": "kl8_2025_12_30",
-   "sourceUrl": "https://kaijiang.500.com/kl8.shtml",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/11/27/674745.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-28T08:27:22.230Z",
-   "verifiedBy": "third_party:500.com",
-   "salesAmount": null,
-   "poolAmount": null,
-   "rawHash": null
+   "verifiedAt": "2026-11-30T00:35:50.024Z",
+   "salesAmount": 115776168,
+   "poolAmount": 103381393.18,
+   "fixedPoolAmount": 232461518.74,
+   "rawHash": "aaa2c0f6f274b63874cbfec43ba19a0e1e32c6a5d4397b090a41ceb72dff5a53"
   },
   {
    "game": "kl8",
@@ -167,18 +260,49 @@
      80
     ]
    },
-   "prizeInfo": {},
+   "prizeInfo": {
+    "choose10": {
+     "hit10": {
+      "count": 0,
+      "amount": null
+     },
+     "hit9": {
+      "count": 38,
+      "amount": 8000
+     },
+     "hit8": {
+      "count": 811,
+      "amount": 720
+     },
+     "hit7": {
+      "count": 9538,
+      "amount": 80
+     },
+     "hit6": {
+      "count": 72083,
+      "amount": 5
+     },
+     "hit5": {
+      "count": 339064,
+      "amount": 3
+     },
+     "hit0": {
+      "count": 313588,
+      "amount": 2
+     }
+    }
+   },
    "specialRuleStatus": "not_applicable",
    "ruleVersion": "kl8_2025_12_30",
-   "sourceUrl": "https://kaijiang.500.com/kl8.shtml",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/11/26/674638.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-27T09:05:07.169Z",
-   "verifiedBy": "third_party:500.com",
-   "salesAmount": null,
-   "poolAmount": null,
-   "rawHash": null
+   "verifiedAt": "2026-11-30T00:35:50.025Z",
+   "salesAmount": 103468090,
+   "poolAmount": 103230193.24,
+   "fixedPoolAmount": 235983940.42,
+   "rawHash": "7f3deaa335d834f2ca19056311ee191026fc5f1fd0fa30d1d22dbcbbf06cb732"
   },
   {
    "game": "kl8",
@@ -248,7 +372,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-26T13:50:10.380Z",
+   "verifiedAt": "2026-11-30T00:35:50.026Z",
    "salesAmount": 103730688,
    "poolAmount": 98085946.58,
    "fixedPoolAmount": 230325547.28,
@@ -322,7 +446,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-26T13:50:10.380Z",
+   "verifiedAt": "2026-11-30T00:35:50.026Z",
    "salesAmount": 104216276,
    "poolAmount": 97707308.72,
    "fixedPoolAmount": 241330044.48,
@@ -396,7 +520,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-26T13:50:10.380Z",
+   "verifiedAt": "2026-11-30T00:35:50.026Z",
    "salesAmount": 107006714,
    "poolAmount": 92705110.92,
    "fixedPoolAmount": 249153064.96,
@@ -470,7 +594,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-26T13:50:10.380Z",
+   "verifiedAt": "2026-11-30T00:35:50.026Z",
    "salesAmount": 102327224,
    "poolAmount": 87410741.24,
    "fixedPoolAmount": 236444693.16,
@@ -544,7 +668,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-26T13:50:10.380Z",
+   "verifiedAt": "2026-11-30T00:35:50.027Z",
    "salesAmount": 105142572,
    "poolAmount": 85455254.04,
    "fixedPoolAmount": 248498576.68,
@@ -618,7 +742,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-11-26T13:50:10.380Z",
+   "verifiedAt": "2026-11-30T00:35:50.027Z",
    "salesAmount": 116221098,
    "poolAmount": 79950961.76,
    "fixedPoolAmount": 236862054.42,
