@@ -19,7 +19,7 @@ function isAcceptableModel(name) {
   return typeof name === 'string' && /^deepseek-[a-z0-9.-]{2,40}$/.test(name);
 }
 
-function buildRequestBody({ model, messages, tools, temperature = 0.2, maxTokens }) {
+function buildRequestBody({ model, messages, tools, temperature = 0.2, maxTokens, responseFormat, thinking }) {
   const body = {
     model,
     messages,
@@ -31,6 +31,12 @@ function buildRequestBody({ model, messages, tools, temperature = 0.2, maxTokens
     body.tools = tools;
     body.tool_choice = 'auto';
   }
+  // JSON 模式：官方要求同时 response_format + 提示词里明确要求 JSON，
+  // 两者都满足才保证返回合法 JSON（否则模型可能一直吐空白直到超限）。
+  if (responseFormat && responseFormat.type) body.response_format = responseFormat;
+  // 思考模式默认开启，且思考内容与回答共享 max_tokens。
+  // 结构化输出必须关掉它，否则 JSON 会被思考过程挤掉（这就是"格式有问题"的根因）。
+  if (thinking && thinking.type) body.thinking = thinking;
   return body;
 }
 
@@ -68,9 +74,11 @@ function parseCompletion(payload) {
   }
   const choice = choices[0] || {};
   const message = choice.message || {};
+  const reasoning = typeof message.reasoning_content === 'string' ? message.reasoning_content : '';
   return {
     ok: true,
     content: typeof message.content === 'string' ? message.content : '',
+    reasoning,
     toolCalls: normalizeToolCalls(message),
     usage: payload.usage || null,
     finishReason: choice.finish_reason || null,

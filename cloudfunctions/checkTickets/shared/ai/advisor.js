@@ -58,17 +58,156 @@ function isInt(v) {
 }
 
 /** 从模型回答里抠出第一个 JSON 对象（容忍 ```json 包裹或前后废话） */
-function extractJson(text) {
-  const raw = String(text || '').trim();
-  if (!raw) return null;
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
+function asObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+function tryParse(text) {
+  if (!text) return null;
   try {
-    return JSON.parse(raw.slice(start, end + 1));
+    return asObject(JSON.parse(text));
   } catch (err) {
     return null;
   }
+}
+
+/** 去掉 ```json 围栏、BOM、零宽字符 */
+function cleanText(text) {
+  return String(text || '')
+    .replace(/^\uFEFF/, '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/```[a-zA-Z]*/g, '')
+    .replace(/```/g, '')
+    .trim();
+}
+
+/**
+ * 从任意文本里扫出所有"配平"的 JSON 对象。
+ * 不用"第一个 { 到最后一个 }"：模型常在 JSON 前后夹带示例或解释，
+ * 那种粗暴切片会拼出非法 JSON（这也是之前报"格式有问题"的原因之一）。
+ */
+function scanObjects(text) {
+  const out = [];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] !== '{') continue;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = i; j < text.length; j += 1) {
+      const c = text[j];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth += 1;
+      else if (c === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          out.push(text.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** 去掉对象/数组结尾多余的逗号（模型常见手误） */
+function dropTrailingCommas(text) {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (inStr) {
+      out += c;
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') {
+      inStr = true;
+      out += c;
+      continue;
+    }
+    if (c === ',') {
+      let k = i + 1;
+      while (k < text.length && /\s/.test(text[k])) k += 1;
+      if (text[k] === '}' || text[k] === ']') continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * 修复被截断的 JSON：从后往前在每个"，{，["处切开，补齐未闭合的括号再试。
+ * 只用于"模型输出被 max_tokens 截断"这种场景，截掉的部分通常是 rationale 尾部。
+ */
+function repairTruncated(text) {
+  const cuts = [];
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === ',' || c === '{' || c === '[') cuts.push(i);
+  }
+
+  for (let idx = cuts.length - 1, tries = 0; idx >= 0 && tries < 40; idx -= 1, tries += 1) {
+    const prefix = text.slice(0, cuts[idx]);
+    const stack = [];
+    let str = false;
+    let escape = false;
+    for (let i = 0; i < prefix.length; i += 1) {
+      const c = prefix[i];
+      if (str) {
+        if (escape) escape = false;
+        else if (c === '\\') escape = true;
+        else if (c === '"') str = false;
+        continue;
+      }
+      if (c === '"') str = true;
+      else if (c === '{') stack.push('}');
+      else if (c === '[') stack.push(']');
+      else if (c === '}' || c === ']') stack.pop();
+    }
+    if (str) continue;
+    const closed = prefix + stack.reverse().join('');
+    const parsed = tryParse(closed);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+function extractJson(text) {
+  const cleaned = cleanText(text);
+  if (!cleaned) return null;
+
+  const direct = tryParse(cleaned);
+  if (direct) return direct;
+
+  const candidates = scanObjects(cleaned);
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const parsed = tryParse(candidates[i]) || tryParse(dropTrailingCommas(candidates[i]));
+    if (parsed) return parsed;
+  }
+
+  const loose = tryParse(dropTrailingCommas(cleaned));
+  if (loose) return loose;
+
+  return repairTruncated(candidates.length ? candidates[candidates.length - 1] : cleaned);
 }
 
 /**
@@ -83,9 +222,18 @@ function parseAdvice(text, options = {}) {
   const lo = game === GAME.SSQ ? meta.redMin : meta.min;
   const hi = game === GAME.SSQ ? meta.redMax : meta.max;
 
-  const json = extractJson(text);
-  if (!json || typeof json !== 'object' || Array.isArray(json)) {
-    return { ok: false, code: 'BAD_ADVICE', message: 'AI 返回的不是合法 JSON，这次没有生成号码' };
+  const source = String(text || '');
+  const json = extractJson(source);
+  if (!json) {
+    const empty = !cleanText(source);
+    return {
+      ok: false,
+      code: empty ? 'EMPTY_ADVICE' : 'BAD_ADVICE',
+      message: empty
+        ? 'AI 这次没有返回内容（可能被思考过程占满，或输出被截断）'
+        : 'AI 返回的不是合法 JSON，这次没有生成号码',
+      rawSnippet: source.replace(/\s+/g, ' ').slice(0, 240),
+    };
   }
 
   const warnings = [];

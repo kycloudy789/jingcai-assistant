@@ -50,11 +50,42 @@ test('顾问输出：越界字段一律丢弃，不"猜你想表达"', () => {
 });
 
 test('顾问输出：不是 JSON 时明确失败，不返回半成品', () => {
-  for (const text of ['', '我觉得这期会出 03 09 16', '{坏掉的 json}']) {
+  const empty = parseAdvice('', { game: 'ssq' });
+  assert.equal(empty.ok, false);
+  assert.equal(empty.code, 'EMPTY_ADVICE', '空输出要单独区分，便于提示"被思考吃掉了"');
+
+  for (const text of ['我觉得这期会出 03 09 16', '{坏掉的 json}']) {
     const r = parseAdvice(text, { game: 'ssq' });
     assert.equal(r.ok, false);
     assert.equal(r.code, 'BAD_ADVICE');
+    assert.ok(r.rawSnippet, '要带原文片段，否则用户没法判断哪里错了');
   }
+});
+
+test('顾问输出：能容忍围栏、前后废话、尾逗号、多个对象', () => {
+  const withFence = parseAdvice('好的：\n```json\n{"window":300,"sumRange":[80,120]}\n```', { game: 'ssq' });
+  assert.equal(withFence.ok, true);
+  assert.equal(withFence.advice.window, 300);
+
+  const withProse = parseAdvice('示例格式 {xxx} 说明。{"window":100,"sumRange":[75,115]}', { game: 'ssq' });
+  assert.equal(withProse.ok, true, '前面有花括号的说明不该干扰解析');
+
+  const trailingComma = parseAdvice('{"window":300,"sumRange":[80,120],}', { game: 'ssq' });
+  assert.equal(trailingComma.ok, true);
+
+  const twoObjects = parseAdvice('{"a":1} 然后 {"window":300,"sumRange":[80,120]}', { game: 'ssq' });
+  assert.equal(twoObjects.ok, true);
+  assert.equal(twoObjects.advice.window, 300);
+});
+
+test('顾问输出：被 max_tokens 截断时，抢救出前半段的权重', () => {
+  const truncated =
+    '{"window":300,"includeCold":1,"avoidPatterns":true,"sumRange":[80,120],"oddRange":[2,4],"include":[9],"rationale":"历史上和值集中在 80–120，所以';
+  const r = parseAdvice(truncated, { game: 'ssq' });
+  assert.equal(r.ok, true, '能救回字段就不该整批失败');
+  assert.equal(r.advice.window, 300);
+  assert.deepEqual(r.advice.sumRange, [80, 120]);
+  assert.deepEqual(r.advice.include, [9]);
 });
 
 test('顾问输出：快乐8 的号码范围是 1–80，双色球是 1–33', () => {
@@ -219,8 +250,10 @@ test('推荐：请求不带工具、按顾问提示词发问，返回权重与�
   assert.equal(body.tools, undefined, '推荐不该带工具定义');
   assert.equal(body.tool_choice, undefined);
   assert.equal(body.model, DEFAULT_MODEL);
-  assert.equal(body.temperature, 0.5);
-  assert.equal(body.max_tokens, 900);
+  assert.equal(body.temperature, 0.3);
+  assert.ok(body.max_tokens >= 1200, '要给非思考输出留足空间');
+  assert.deepEqual(body.response_format, { type: 'json_object' }, '必须开 JSON 模式');
+  assert.deepEqual(body.thinking, { type: 'disabled' }, '必须关思考模式，否则 JSON 会被挤掉');
   const system = body.messages[0];
   assert.equal(system.role, 'system');
   assert.match(system.content, /顾问/);
@@ -282,4 +315,129 @@ test('密钥：错误信息与日志里的 Key 会被脱敏', () => {
   assert.equal(redact('鉴权失败：sk-abc123456789xyz 无效'), '鉴权失败：sk-•••••• 无效');
   assert.equal(maskKey('short'), '••••••');
   assert.match(maskKey('sk-0123456789abcdef'), /^sk-••••••cdef$/);
+});
+
+
+test('推荐：首次输出为空时自动重试一次并成功（思考/截断的兜底）', async () => {
+  const bodies = [];
+  let n = 0;
+  const ai = createAi({
+    storage: fakeStorage(),
+    fetchImpl: async (url, init) => {
+      n += 1;
+      bodies.push(JSON.parse(init.body));
+      if (n === 1) {
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              choices: [{ message: { content: '' }, finish_reason: 'length' }],
+              usage: { prompt_tokens: 900, completion_tokens: 1600 },
+            };
+          },
+          async text() {
+            return '';
+          },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            choices: [
+              {
+                message: { content: '{"window":300,"sumRange":[80,120],"rationale":"重试成功，这是偏好推测"}' },
+                finish_reason: 'stop',
+              },
+            ],
+            usage: { prompt_tokens: 1200, completion_tokens: 120 },
+          };
+        },
+        async text() {
+          return '';
+        },
+      };
+    },
+  });
+  ai.setKey('sk-test-0123456789abcdef0123456789');
+
+  const out = await ai.recommend({ briefText: '统计样本：300 期', game: 'ssq' });
+  assert.equal(out.ok, true);
+  assert.equal(out.retried, true, '必须标记已重试，便于用户知道发生了什么');
+  assert.equal(n, 2);
+  assert.ok(bodies[1].max_tokens > bodies[0].max_tokens, '重试要加大预算');
+});
+
+test('推荐：模型/中转不支持 thinking 或 response_format 时，去掉这两个参数重试', async () => {
+  const bodies = [];
+  let n = 0;
+  const ai = createAi({
+    storage: fakeStorage(),
+    fetchImpl: async (url, init) => {
+      n += 1;
+      bodies.push(JSON.parse(init.body));
+      if (n === 1) {
+        return {
+          ok: false,
+          status: 400,
+          async json() {
+            return {};
+          },
+          async text() {
+            return '{"error":{"message":"unknown parameter: thinking"}}';
+          },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            choices: [{ message: { content: '{"window":100,"sumRange":[75,115],"rationale":"降级参数后成功"}' } }],
+            usage: { prompt_tokens: 900, completion_tokens: 90 },
+          };
+        },
+        async text() {
+          return '';
+        },
+      };
+    },
+  });
+  ai.setKey('sk-test-0123456789abcdef0123456789');
+
+  const out = await ai.recommend({ briefText: '统计样本：100 期', game: 'ssq' });
+  assert.equal(out.ok, true);
+  assert.equal(out.advice.window, 100);
+  assert.ok(bodies[0].thinking, '第一次应带 thinking 参数');
+  assert.equal(bodies[1].thinking, undefined, '400 后应去掉 thinking');
+  assert.equal(bodies[1].response_format, undefined, '400 后应去掉 response_format');
+});
+
+test('推荐：两次都失败时，返回原因与原始片段（含 finish_reason）', async () => {
+  const ai = createAi({
+    storage: fakeStorage(),
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          choices: [{ message: { content: '分析如下：我觉得这期和值会偏大' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 900, completion_tokens: 60 },
+        };
+      },
+      async text() {
+        return '';
+      },
+    }),
+  });
+  ai.setKey('sk-test-0123456789abcdef0123456789');
+
+  const out = await ai.recommend({ briefText: '统计样本：300 期', game: 'ssq' });
+  assert.equal(out.ok, false);
+  assert.equal(out.code, 'BAD_ADVICE');
+  assert.equal(out.retried, true);
+  assert.match(out.message, /不是合法 JSON/);
+  assert.match(out.rawSnippet, /和值会偏大/, '要能直接看到模型到底回了什么');
 });

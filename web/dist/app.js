@@ -117,6 +117,7 @@ const state = {
     gate: null,
     aiBusy: false,
     aiError: '',
+    aiRaw: '',
     batches: [],
     last: null,
     detail: null,
@@ -1088,7 +1089,17 @@ function aiAdvisorPanel(f) {
   }</button>
       </div>
       ${hint ? `<p class="small bad-text">${esc(hint)}</p>` : ''}
-      ${c.aiError ? `<p class="small bad-text">${esc(c.aiError)}</p>` : ''}
+      ${
+        c.aiError
+          ? `<p class="small bad-text">${esc(c.aiError)}</p>
+             ${
+               c.aiRaw
+                 ? `<details class="explain"><summary>查看 AI 原始返回（前 240 字）</summary>
+                      <p class="raw-snippet">${esc(c.aiRaw)}</p></details>`
+                 : ''
+             }`
+          : ''
+      }
     </div>`;
 }
 
@@ -2109,6 +2120,7 @@ async function onAction(act, el) {
     const f = readCandForm();
     state.candidates.form = f;
     state.candidates.aiError = '';
+    state.candidates.aiRaw = '';
     state.candidates.aiBusy = true;
     render();
 
@@ -2123,7 +2135,11 @@ async function onAction(act, el) {
       if (!built.ok) throw new Error(built.message);
 
       const adv = await ai.recommend({ briefText: built.text, game: state.game });
-      if (!adv.ok) throw new Error(adv.message || 'AI 返回无法解析');
+      if (!adv.ok) {
+        const e = new Error(adv.message || 'AI 返回无法解析');
+        e.rawSnippet = adv.rawSnippet || '';
+        throw e;
+      }
 
       const res = await repo.generateCandidateBatch({
         game: state.game,
@@ -2151,11 +2167,14 @@ async function onAction(act, el) {
       state.candidates.form = { ...f, seed: '' };
       await refreshAll();
       notify(
-        `AI 已给出权重并生成 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}）`,
+        `AI 已给出权重并生成 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}${
+          adv.retried ? '，首次输出不完整已自动重试' : ''
+        }）`,
         'ok'
       );
     } catch (err) {
       state.candidates.aiError = err.message;
+      state.candidates.aiRaw = err.rawSnippet || '';
     } finally {
       state.candidates.aiBusy = false;
       render();
@@ -2426,6 +2445,7 @@ async function boot() {
     // 网络/存储不可用时不能把整个页面拖垮（无痕模式、离线打开都会走到这里）
     state.lastError = `自动同步失败：${err.message}`;
   }
+
 
 
 
@@ -7459,6 +7479,8 @@ function createAi(options = {}) {
       tools,
       temperature: options.temperature,
       maxTokens: options.maxTokens,
+      responseFormat: options.responseFormat,
+      thinking: options.thinking,
     });
     let res;
     try {
@@ -7496,7 +7518,13 @@ function createAi(options = {}) {
     if (!parsed.ok) {
       throw Object.assign(new Error(parsed.message), { code: parsed.code });
     }
-    return { content: parsed.content, toolCalls: parsed.toolCalls, usage: parsed.usage };
+    return {
+      content: parsed.content,
+      reasoning: parsed.reasoning || '',
+      toolCalls: parsed.toolCalls,
+      usage: parsed.usage,
+      finishReason: parsed.finishReason || null,
+    };
   }
 
   /**
@@ -7596,10 +7624,63 @@ function createAi(options = {}) {
     }
 
     const messages = buildAdvisorMessages(briefText);
-    const out = await callModel(messages, null, { temperature: 0.5, maxTokens: 900 });
-    const parsed = parseAdvice(out.content, { game: input.game });
+    const baseOptions = {
+      temperature: 0.3,
+      maxTokens: 1600,
+      // 官方 JSON 模式：保证返回合法 JSON（前提是提示词里也要求了 JSON）
+      responseFormat: { type: 'json_object' },
+      // 思考模式默认开启，且思考内容与回答共用 max_tokens。
+      // 不关掉的话，900 tokens 会被思考吃干，JSON 直接截断 —— 这就是"格式有问题"的根因。
+      thinking: { type: 'disabled' },
+    };
+
+    // 有些模型名/中转不支持 thinking 或 response_format，会返回 400；去掉这两个再试
+    const call = async (msgs, options) => {
+      try {
+        return await callModel(msgs, null, options);
+      } catch (err) {
+        const optional = options.responseFormat || options.thinking;
+        if (err.code === 'AI_BAD_REQUEST' && optional) {
+          return callModel(msgs, null, { ...options, responseFormat: null, thinking: null });
+        }
+        throw err;
+      }
+    };
+
+    let out = await call(messages, baseOptions);
+    let parsed = parseAdvice(out.content, { game: input.game });
+    let retried = false;
+
     if (!parsed.ok) {
-      return { ok: false, code: parsed.code, message: parsed.message, raw: redact(out.content).slice(0, 400) };
+      // 一次重试：加大预算 + 更硬的指令。模型偶尔会先解释再给 JSON，
+      // 或者第一次输出被截断；重试比直接报错更符合预期。
+      retried = true;
+      const retryMessages = messages.concat([
+        {
+          role: 'user',
+          content:
+            '上一次的输出为空或不是合法 JSON。现在只输出一个 JSON 对象，不要解释、不要代码块、不要思考过程，字段严格按 system 给出的 schema。',
+        },
+      ]);
+      out = await call(retryMessages, { ...baseOptions, maxTokens: 2600 });
+      parsed = parseAdvice(out.content, { game: input.game });
+    }
+
+    if (!parsed.ok) {
+      const why =
+        out.finishReason === 'length'
+          ? '输出被截断（max_tokens 用尽）'
+          : parsed.code === 'EMPTY_ADVICE'
+          ? '返回为空'
+          : '不是合法 JSON';
+      return {
+        ok: false,
+        code: parsed.code,
+        message: `AI ${why}${retried ? '，重试一次仍失败' : ''}。可到「AI」页换个模型，或再点一次`,
+        rawSnippet: parsed.rawSnippet || redact(out.content).slice(0, 240),
+        finishReason: out.finishReason || null,
+        retried,
+      };
     }
 
     const model = getModel();
@@ -7615,6 +7696,8 @@ function createAi(options = {}) {
       costText: formatCny(cost.cny),
       promptVersion: ADVISOR_PROMPT_VERSION,
       estimate: estimateBeforeCall(model, briefText.length + 1200),
+      finishReason: out.finishReason || null,
+      retried,
     };
   }
 
@@ -8819,17 +8902,156 @@ function isInt(v) {
 }
 
 /** 从模型回答里抠出第一个 JSON 对象（容忍 ```json 包裹或前后废话） */
-function extractJson(text) {
-  const raw = String(text || '').trim();
-  if (!raw) return null;
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
+function asObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+function tryParse(text) {
+  if (!text) return null;
   try {
-    return JSON.parse(raw.slice(start, end + 1));
+    return asObject(JSON.parse(text));
   } catch (err) {
     return null;
   }
+}
+
+/** 去掉 ```json 围栏、BOM、零宽字符 */
+function cleanText(text) {
+  return String(text || '')
+    .replace(/^\uFEFF/, '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/```[a-zA-Z]*/g, '')
+    .replace(/```/g, '')
+    .trim();
+}
+
+/**
+ * 从任意文本里扫出所有"配平"的 JSON 对象。
+ * 不用"第一个 { 到最后一个 }"：模型常在 JSON 前后夹带示例或解释，
+ * 那种粗暴切片会拼出非法 JSON（这也是之前报"格式有问题"的原因之一）。
+ */
+function scanObjects(text) {
+  const out = [];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] !== '{') continue;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = i; j < text.length; j += 1) {
+      const c = text[j];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth += 1;
+      else if (c === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          out.push(text.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** 去掉对象/数组结尾多余的逗号（模型常见手误） */
+function dropTrailingCommas(text) {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (inStr) {
+      out += c;
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') {
+      inStr = true;
+      out += c;
+      continue;
+    }
+    if (c === ',') {
+      let k = i + 1;
+      while (k < text.length && /\s/.test(text[k])) k += 1;
+      if (text[k] === '}' || text[k] === ']') continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * 修复被截断的 JSON：从后往前在每个"，{，["处切开，补齐未闭合的括号再试。
+ * 只用于"模型输出被 max_tokens 截断"这种场景，截掉的部分通常是 rationale 尾部。
+ */
+function repairTruncated(text) {
+  const cuts = [];
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === ',' || c === '{' || c === '[') cuts.push(i);
+  }
+
+  for (let idx = cuts.length - 1, tries = 0; idx >= 0 && tries < 40; idx -= 1, tries += 1) {
+    const prefix = text.slice(0, cuts[idx]);
+    const stack = [];
+    let str = false;
+    let escape = false;
+    for (let i = 0; i < prefix.length; i += 1) {
+      const c = prefix[i];
+      if (str) {
+        if (escape) escape = false;
+        else if (c === '\\') escape = true;
+        else if (c === '"') str = false;
+        continue;
+      }
+      if (c === '"') str = true;
+      else if (c === '{') stack.push('}');
+      else if (c === '[') stack.push(']');
+      else if (c === '}' || c === ']') stack.pop();
+    }
+    if (str) continue;
+    const closed = prefix + stack.reverse().join('');
+    const parsed = tryParse(closed);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+function extractJson(text) {
+  const cleaned = cleanText(text);
+  if (!cleaned) return null;
+
+  const direct = tryParse(cleaned);
+  if (direct) return direct;
+
+  const candidates = scanObjects(cleaned);
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const parsed = tryParse(candidates[i]) || tryParse(dropTrailingCommas(candidates[i]));
+    if (parsed) return parsed;
+  }
+
+  const loose = tryParse(dropTrailingCommas(cleaned));
+  if (loose) return loose;
+
+  return repairTruncated(candidates.length ? candidates[candidates.length - 1] : cleaned);
 }
 
 /**
@@ -8844,9 +9066,18 @@ function parseAdvice(text, options = {}) {
   const lo = game === GAME.SSQ ? meta.redMin : meta.min;
   const hi = game === GAME.SSQ ? meta.redMax : meta.max;
 
-  const json = extractJson(text);
-  if (!json || typeof json !== 'object' || Array.isArray(json)) {
-    return { ok: false, code: 'BAD_ADVICE', message: 'AI 返回的不是合法 JSON，这次没有生成号码' };
+  const source = String(text || '');
+  const json = extractJson(source);
+  if (!json) {
+    const empty = !cleanText(source);
+    return {
+      ok: false,
+      code: empty ? 'EMPTY_ADVICE' : 'BAD_ADVICE',
+      message: empty
+        ? 'AI 这次没有返回内容（可能被思考过程占满，或输出被截断）'
+        : 'AI 返回的不是合法 JSON，这次没有生成号码',
+      rawSnippet: source.replace(/\s+/g, ' ').slice(0, 240),
+    };
   }
 
   const warnings = [];
@@ -9087,7 +9318,7 @@ function isAcceptableModel(name) {
   return typeof name === 'string' && /^deepseek-[a-z0-9.-]{2,40}$/.test(name);
 }
 
-function buildRequestBody({ model, messages, tools, temperature = 0.2, maxTokens }) {
+function buildRequestBody({ model, messages, tools, temperature = 0.2, maxTokens, responseFormat, thinking }) {
   const body = {
     model,
     messages,
@@ -9099,6 +9330,12 @@ function buildRequestBody({ model, messages, tools, temperature = 0.2, maxTokens
     body.tools = tools;
     body.tool_choice = 'auto';
   }
+  // JSON 模式：官方要求同时 response_format + 提示词里明确要求 JSON，
+  // 两者都满足才保证返回合法 JSON（否则模型可能一直吐空白直到超限）。
+  if (responseFormat && responseFormat.type) body.response_format = responseFormat;
+  // 思考模式默认开启，且思考内容与回答共享 max_tokens。
+  // 结构化输出必须关掉它，否则 JSON 会被思考过程挤掉（这就是"格式有问题"的根因）。
+  if (thinking && thinking.type) body.thinking = thinking;
   return body;
 }
 
@@ -9136,9 +9373,11 @@ function parseCompletion(payload) {
   }
   const choice = choices[0] || {};
   const message = choice.message || {};
+  const reasoning = typeof message.reasoning_content === 'string' ? message.reasoning_content : '';
   return {
     ok: true,
     content: typeof message.content === 'string' ? message.content : '',
+    reasoning,
     toolCalls: normalizeToolCalls(message),
     usage: payload.usage || null,
     finishReason: choice.finish_reason || null,

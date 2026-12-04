@@ -135,6 +135,8 @@ function createAi(options = {}) {
       tools,
       temperature: options.temperature,
       maxTokens: options.maxTokens,
+      responseFormat: options.responseFormat,
+      thinking: options.thinking,
     });
     let res;
     try {
@@ -172,7 +174,13 @@ function createAi(options = {}) {
     if (!parsed.ok) {
       throw Object.assign(new Error(parsed.message), { code: parsed.code });
     }
-    return { content: parsed.content, toolCalls: parsed.toolCalls, usage: parsed.usage };
+    return {
+      content: parsed.content,
+      reasoning: parsed.reasoning || '',
+      toolCalls: parsed.toolCalls,
+      usage: parsed.usage,
+      finishReason: parsed.finishReason || null,
+    };
   }
 
   /**
@@ -272,10 +280,63 @@ function createAi(options = {}) {
     }
 
     const messages = buildAdvisorMessages(briefText);
-    const out = await callModel(messages, null, { temperature: 0.5, maxTokens: 900 });
-    const parsed = parseAdvice(out.content, { game: input.game });
+    const baseOptions = {
+      temperature: 0.3,
+      maxTokens: 1600,
+      // 官方 JSON 模式：保证返回合法 JSON（前提是提示词里也要求了 JSON）
+      responseFormat: { type: 'json_object' },
+      // 思考模式默认开启，且思考内容与回答共用 max_tokens。
+      // 不关掉的话，900 tokens 会被思考吃干，JSON 直接截断 —— 这就是"格式有问题"的根因。
+      thinking: { type: 'disabled' },
+    };
+
+    // 有些模型名/中转不支持 thinking 或 response_format，会返回 400；去掉这两个再试
+    const call = async (msgs, options) => {
+      try {
+        return await callModel(msgs, null, options);
+      } catch (err) {
+        const optional = options.responseFormat || options.thinking;
+        if (err.code === 'AI_BAD_REQUEST' && optional) {
+          return callModel(msgs, null, { ...options, responseFormat: null, thinking: null });
+        }
+        throw err;
+      }
+    };
+
+    let out = await call(messages, baseOptions);
+    let parsed = parseAdvice(out.content, { game: input.game });
+    let retried = false;
+
     if (!parsed.ok) {
-      return { ok: false, code: parsed.code, message: parsed.message, raw: redact(out.content).slice(0, 400) };
+      // 一次重试：加大预算 + 更硬的指令。模型偶尔会先解释再给 JSON，
+      // 或者第一次输出被截断；重试比直接报错更符合预期。
+      retried = true;
+      const retryMessages = messages.concat([
+        {
+          role: 'user',
+          content:
+            '上一次的输出为空或不是合法 JSON。现在只输出一个 JSON 对象，不要解释、不要代码块、不要思考过程，字段严格按 system 给出的 schema。',
+        },
+      ]);
+      out = await call(retryMessages, { ...baseOptions, maxTokens: 2600 });
+      parsed = parseAdvice(out.content, { game: input.game });
+    }
+
+    if (!parsed.ok) {
+      const why =
+        out.finishReason === 'length'
+          ? '输出被截断（max_tokens 用尽）'
+          : parsed.code === 'EMPTY_ADVICE'
+          ? '返回为空'
+          : '不是合法 JSON';
+      return {
+        ok: false,
+        code: parsed.code,
+        message: `AI ${why}${retried ? '，重试一次仍失败' : ''}。可到「AI」页换个模型，或再点一次`,
+        rawSnippet: parsed.rawSnippet || redact(out.content).slice(0, 240),
+        finishReason: out.finishReason || null,
+        retried,
+      };
     }
 
     const model = getModel();
@@ -291,6 +352,8 @@ function createAi(options = {}) {
       costText: formatCny(cost.cny),
       promptVersion: ADVISOR_PROMPT_VERSION,
       estimate: estimateBeforeCall(model, briefText.length + 1200),
+      finishReason: out.finishReason || null,
+      retried,
     };
   }
 

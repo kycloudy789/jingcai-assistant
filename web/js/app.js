@@ -84,6 +84,7 @@ const state = {
     gate: null,
     aiBusy: false,
     aiError: '',
+    aiRaw: '',
     batches: [],
     last: null,
     detail: null,
@@ -1055,7 +1056,17 @@ function aiAdvisorPanel(f) {
   }</button>
       </div>
       ${hint ? `<p class="small bad-text">${esc(hint)}</p>` : ''}
-      ${c.aiError ? `<p class="small bad-text">${esc(c.aiError)}</p>` : ''}
+      ${
+        c.aiError
+          ? `<p class="small bad-text">${esc(c.aiError)}</p>
+             ${
+               c.aiRaw
+                 ? `<details class="explain"><summary>查看 AI 原始返回（前 240 字）</summary>
+                      <p class="raw-snippet">${esc(c.aiRaw)}</p></details>`
+                 : ''
+             }`
+          : ''
+      }
     </div>`;
 }
 
@@ -2076,6 +2087,7 @@ async function onAction(act, el) {
     const f = readCandForm();
     state.candidates.form = f;
     state.candidates.aiError = '';
+    state.candidates.aiRaw = '';
     state.candidates.aiBusy = true;
     render();
 
@@ -2090,7 +2102,11 @@ async function onAction(act, el) {
       if (!built.ok) throw new Error(built.message);
 
       const adv = await ai.recommend({ briefText: built.text, game: state.game });
-      if (!adv.ok) throw new Error(adv.message || 'AI 返回无法解析');
+      if (!adv.ok) {
+        const e = new Error(adv.message || 'AI 返回无法解析');
+        e.rawSnippet = adv.rawSnippet || '';
+        throw e;
+      }
 
       const res = await repo.generateCandidateBatch({
         game: state.game,
@@ -2118,11 +2134,14 @@ async function onAction(act, el) {
       state.candidates.form = { ...f, seed: '' };
       await refreshAll();
       notify(
-        `AI 已给出权重并生成 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}）`,
+        `AI 已给出权重并生成 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}${
+          adv.retried ? '，首次输出不完整已自动重试' : ''
+        }）`,
         'ok'
       );
     } catch (err) {
       state.candidates.aiError = err.message;
+      state.candidates.aiRaw = err.rawSnippet || '';
     } finally {
       state.candidates.aiBusy = false;
       render();
@@ -2393,6 +2412,7 @@ async function boot() {
     // 网络/存储不可用时不能把整个页面拖垮（无痕模式、离线打开都会走到这里）
     state.lastError = `自动同步失败：${err.message}`;
   }
+
 
 
 
