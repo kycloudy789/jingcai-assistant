@@ -9,7 +9,7 @@ const MODELS_ENDPOINT = 'https://api.deepseek.com/models';
 
 const LIMITS = {
   maxInputChars: 1000,
-  maxOutputTokens: 900,
+  maxOutputTokens: 1800,
   timeoutMs: 25000,
   historyMessages: 10,
 };
