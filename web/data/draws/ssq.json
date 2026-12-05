@@ -1,10 +1,10 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-12-05T08:27:36.341Z",
+ "generatedAt": "2026-12-05T17:29:58.116Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
- "parserVersion": "kaijiangxml@1.0.0",
+ "parserVersion": "thirdparty500@1.0.0",
  "count": 2097,
  "latestIssue": "2026139",
  "records": [
@@ -36,19 +36,19 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26129&end=26140",
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-04T20:04:19.657Z",
+   "verifiedAt": "2026-12-05T17:29:55.826Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 416088038,
    "poolAmount": 1174551972,
-   "rawHash": null
+   "rawHash": null,
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP"
   },
   {
    "game": "ssq",
@@ -78,19 +78,19 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26129&end=26140",
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-04T20:04:19.657Z",
+   "verifiedAt": "2026-12-05T17:29:55.826Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 415603464,
    "poolAmount": 1208159416,
-   "rawHash": null
+   "rawHash": null,
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP"
   },
   {
    "game": "ssq",
@@ -123982,6 +123982,5 @@
    "fixedPoolAmount": null,
    "rawHash": "6312113ed12d36e2beccca3071cea38ec8bacb5e3d70c90fe51280d079180174"
   }
- ],
- "numbersSource": "https://kaijiang.500.com + https://data.17500.cn（号码快通道）"
+ ]
 }
