@@ -1,7 +1,7 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-12-08T13:42:22.113Z",
+ "generatedAt": "2026-12-08T22:47:06.164Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
@@ -26,29 +26,29 @@
    },
    "prizeInfo": {
     "first": {
-     "count": 0,
-     "amount": 0
+     "count": 7,
+     "amount": 7216015
     },
     "second": {
-     "count": 0,
-     "amount": 0
+     "count": 76,
+     "amount": 255133
     },
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26131&end=26142",
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-08T13:42:20.354Z",
+   "verifiedAt": "2026-12-08T22:47:04.754Z",
    "verifiedBy": "third_party:500.com",
-   "salesAmount": null,
-   "poolAmount": null,
+   "salesAmount": 392542264,
+   "poolAmount": 1210339542,
    "rawHash": null,
    "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP",
-   "enrichSignature": "srs:not_applicable|promo:none"
+   "specialRuleReason": "RULE_18_POOL_STOP"
   },
   {
    "game": "ssq",
@@ -84,7 +84,7 @@
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-08T13:42:20.354Z",
+   "verifiedAt": "2026-12-08T22:47:04.754Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 433581256,
    "poolAmount": 1202681238,
@@ -126,7 +126,7 @@
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-08T13:42:20.354Z",
+   "verifiedAt": "2026-12-08T22:47:04.754Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 416088038,
    "poolAmount": 1174551972,
@@ -168,7 +168,7 @@
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-08T13:42:20.354Z",
+   "verifiedAt": "2026-12-08T22:47:04.754Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 415603464,
    "poolAmount": 1208159416,

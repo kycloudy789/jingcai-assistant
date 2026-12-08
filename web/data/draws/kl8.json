@@ -1,7 +1,7 @@
 {
  "schema": "jingcai-draws@1",
  "game": "kl8",
- "generatedAt": "2026-12-08T13:42:21.998Z",
+ "generatedAt": "2026-12-08T22:47:06.072Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
@@ -38,22 +38,18 @@
      76
     ]
    },
-   "prizeInfo": {
-    "choose10": {}
-   },
+   "prizeInfo": {},
    "specialRuleStatus": "not_applicable",
-   "specialRuleSource": "pending_enrich",
-   "ruleVersion": null,
-   "sourceUrl": "https://data.17500.cn/kl8_asc.txt",
-   "sourceType": "third_party:17500.cn",
-   "parserVersion": "txt17500@1.0.0",
+   "ruleVersion": "kl8_2025_12_30",
+   "sourceUrl": "https://kaijiang.500.com/kl8.shtml",
+   "sourceType": "third_party:500.com",
+   "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-08T13:42:17.089Z",
-   "verifiedBy": "third_party:17500.cn",
+   "verifiedAt": "2026-12-08T22:47:06.070Z",
+   "verifiedBy": "third_party:500.com",
    "salesAmount": null,
    "poolAmount": null,
-   "fixedPoolAmount": null,
-   "rawHash": "7f0961c6839f67a3d275d82f32d3510b3bfa9a67ab3bd65de8cfe24d6bf74475"
+   "rawHash": null
   },
   {
    "game": "kl8",
