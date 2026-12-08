@@ -21,6 +21,7 @@ const {
   sameTailPairs,
   CROWD_MODEL_VERSION,
 } = require('./analysis');
+const { normalizeAiTickets, CODE: AI_TICKET_CODE } = require('./ai-tickets');
 
 const ALGORITHM_VERSION = 'candidate@1.0.0';
 
@@ -29,6 +30,7 @@ const STRATEGY = {
   BALANCED: 'balanced',
   PREFERENCE: 'preference',
   ANALYZED: 'analyzed',
+  AI: 'ai',
 };
 
 const STRATEGY_META = {
@@ -46,7 +48,11 @@ const STRATEGY_META = {
   },
   [STRATEGY.ANALYZED]: {
     label: '分析选号',
-    desc: '在结构合格的前提下，挑「拥挤度最低」的组合：避开生日区扎堆、连号等差、上期重号，并可要求带冷门号。',
+    desc: '在结构合格的前提下，挑「拥挤度最低」的组合：避开生日区扎堆，并可要求带冷门号。默认不限制连号、等差与上期重号。',
+  },
+  [STRATEGY.AI]: {
+    label: 'AI 推荐',
+    desc: '由 DeepSeek 按它自己的策略直接给出号码，不受和值、奇偶、连号、等差、上期重号等任何结构约束；代码只校验范围、个数与重复。',
   },
 };
 
@@ -62,6 +68,7 @@ const CODE = {
   NO_ROOM: 'NO_ROOM',
   DUPLICATE_EXHAUSTED: 'DUPLICATE_EXHAUSTED',
   BAD_ANALYSIS: 'BAD_ANALYSIS',
+  BAD_AI_TICKETS: 'BAD_AI_TICKETS',
 };
 
 const MIN_COUNT = 1;
@@ -333,14 +340,23 @@ function groupKey(game, numbers) {
   return `${list.join(',')}${tail}`;
 }
 
+/** 界面展示用的号码文本：双色球 "01 02 … + 07"，快乐8 十个号 */
+function displayTextOf(game, numbers) {
+  if (game === GAME.SSQ) {
+    return `${numbers.red.map((n) => String(n).padStart(2, '0')).join(' ')} + ${String(numbers.blue).padStart(2, '0')}`;
+  }
+  return numbers.kl8.map((n) => String(n).padStart(2, '0')).join(' ');
+}
+
 /* ---------------- 分析选号：拥挤度优化 ---------------- */
 
 const ANALYSIS_DEFAULTS = {
-  avoidPatterns: true,
-  avoidRepeat: true,
+  // 默认吃满本地全部历史（上限 3000 期）：样本越大，分位与冷号越稳。
+  avoidPatterns: false,
+  avoidRepeat: false,
   includeCold: 0,
   maxCrowdIndex: 92,
-  window: 30,
+  window: 3000,
 };
 
 /** 冷号统计窗口：只能从这几个值里选（与统计页保持一致） */
@@ -607,7 +623,7 @@ function generateCandidates(input) {
 
   const strategy = src.strategy || STRATEGY.RANDOM;
   if (!Object.values(STRATEGY).includes(strategy)) {
-    return { ok: false, code: CODE.BAD_STRATEGY, message: '策略只能是 random / balanced / preference' };
+    return { ok: false, code: CODE.BAD_STRATEGY, message: '策略只能是 random / balanced / preference / analyzed / ai' };
   }
 
   const count = src.count === undefined || src.count === null ? DEFAULT_COUNT : Number(src.count);
@@ -664,6 +680,74 @@ function generateCandidates(input) {
     return { ok: false, code: CODE.BAD_SEED, message: seedRes.message };
   }
   const rng = createRng(seedRes.seed);
+
+  /**
+   * AI 推荐：号码由模型给出，代码只做合法性与去重校验（docs/decisions.md D41）。
+   * 刻意不套和值/奇偶/连号/等差/上期重号等任何条件——要的就是模型自己的策略。
+   * 模型给的号码原文会随批次一起入库，开奖后可以直接复盘；种子只用于批次标识。
+   */
+  if (strategy === STRATEGY.AI) {
+    const aiMeta = src.ai && typeof src.ai === 'object' ? src.ai : {};
+    const normalized = normalizeAiTickets(game, src.aiTickets);
+    if (!normalized.ok) {
+      return {
+        ok: false,
+        code: CODE.BAD_AI_TICKETS,
+        message: `AI 没有给出可用号码：${normalized.warnings[0] || '返回为空'}`,
+        warnings: normalized.warnings,
+      };
+    }
+    if (normalized.tickets.length < count) {
+      return {
+        ok: false,
+        code: CODE.BAD_AI_TICKETS,
+        message: `AI 只给出 ${normalized.tickets.length} 注有效号码（要求 ${count} 注）。${
+          normalized.warnings[0] ? `${normalized.warnings[0]}；` : ''
+        }再点一次通常就好了`,
+        warnings: normalized.warnings,
+      };
+    }
+
+    const groups = normalized.tickets.slice(0, count).map((t, i) => ({
+      index: i,
+      numbers: t.numbers,
+      key: t.key,
+      displayText: displayTextOf(game, t.numbers),
+    }));
+
+    return {
+      ok: true,
+      code: CODE.OK,
+      batch: {
+        algorithmVersion: ALGORITHM_VERSION,
+        game,
+        strategy,
+        count: groups.length,
+        randomSeed: seedRes.seed,
+        seedGenerated: seedRes.generated,
+        parameterSnapshot: snapshotParams(game, params),
+        targetIssue,
+        complianceState: src.complianceState || null,
+        createdAt: (src.now instanceof Date ? src.now : new Date()).toISOString(),
+        analysis: null,
+        crowdSummary: null,
+        tradeoff: null,
+        ai: {
+          source: 'model',
+          model: aiMeta.model || null,
+          promptVersion: aiMeta.promptVersion || null,
+          strategy: aiMeta.strategy || null,
+          rationale: aiMeta.rationale || '',
+          sampleSize: Number(aiMeta.sampleSize) || 0,
+          usage: aiMeta.usage || null,
+          costCny: typeof aiMeta.costCny === 'number' ? aiMeta.costCny : null,
+          dropped: normalized.dropped,
+          warnings: normalized.warnings.concat(Array.isArray(aiMeta.warnings) ? aiMeta.warnings : []),
+        },
+        groups,
+      },
+    };
+  }
 
   const groups = [];
   const seen = new Set();
@@ -813,9 +897,7 @@ function generateCandidates(input) {
       index: i,
       numbers: built.numbers,
       key: built.key,
-      displayText: game === GAME.SSQ
-        ? `${built.numbers.red.map((n) => String(n).padStart(2, '0')).join(' ')} + ${String(built.numbers.blue).padStart(2, '0')}`
-        : built.numbers.kl8.map((n) => String(n).padStart(2, '0')).join(' '),
+      displayText: displayTextOf(game, built.numbers),
       ...(built.crowd
         ? {
             crowd: {

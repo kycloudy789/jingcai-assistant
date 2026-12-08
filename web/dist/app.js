@@ -130,10 +130,10 @@ const state = {
       include: '',
       exclude: '',
       seed: '',
-      avoidPatterns: true,
-      avoidRepeat: true,
+      avoidPatterns: false,
+      avoidRepeat: false,
       includeCold: 0,
-      window: 30,
+      window: 3000,
       sumMin: '',
       sumMax: '',
     },
@@ -859,8 +859,10 @@ function ticketsView() {
 /* ---------------- 选号：候选组合（阶段 6） ---------------- */
 
 // balanced 已从界面移除（历史批次仍可展示，故 STRATEGY_META 保留它）
-const STRATEGY_ORDER = ['random', 'preference', 'analyzed'];
+const STRATEGY_ORDER = ['random', 'preference', 'analyzed', 'ai'];
 const ANALYTICS_WINDOWS = [30, 50, 100, 200, 300, 1000, 3000];
+/** 选号默认吃满本地历史：3000 期是上限，样本不足时按实际期数统计 */
+const DEFAULT_PICK_WINDOW = 3000;
 
 function candForm() {
   return {
@@ -870,10 +872,10 @@ function candForm() {
     include: '',
     exclude: '',
     seed: '',
-    avoidPatterns: true,
-    avoidRepeat: true,
+    avoidPatterns: false,
+    avoidRepeat: false,
     includeCold: 0,
-    window: 30,
+    window: DEFAULT_PICK_WINDOW,
     sumMin: '',
     sumMax: '',
   };
@@ -899,7 +901,7 @@ function readCandForm() {
     avoidPatterns: bool('cand-avoid-patterns', f.avoidPatterns),
     avoidRepeat: bool('cand-avoid-repeat', f.avoidRepeat),
     includeCold: Number(val('cand-cold') || f.includeCold || 0),
-    window: Number(val('cand-window') || f.window || 30),
+    window: Number(val('cand-window') || f.window || DEFAULT_PICK_WINDOW),
     sumMin: val('cand-sum-min').trim(),
     sumMax: val('cand-sum-max').trim(),
   };
@@ -911,7 +913,7 @@ function buildAnalysisInput(f) {
     avoidPatterns: f.avoidPatterns !== false,
     avoidRepeat: f.avoidRepeat !== false,
     includeCold: Number(f.includeCold) || 0,
-    window: Number(f.window) || 30,
+    window: Number(f.window) || DEFAULT_PICK_WINDOW,
   };
   if (f.sumMin !== '' && f.sumMax !== '') {
     input.sumRange = [Number(f.sumMin), Number(f.sumMax)];
@@ -1013,12 +1015,16 @@ function tradeoffHtml(tradeoff) {
 function batchMetaLine(b) {
   const meta = STRATEGY_META[b.strategy] || { label: b.strategy };
   const when = String(b.createdAt || '').replace('T', ' ').slice(0, 16);
+  if (b.strategy === 'ai') {
+    const model = (b.ai && b.ai.model) || (b.advisor && b.advisor.model) || '模型';
+    return `${meta.label} · ${b.count} 注 · ${model} · ${when}`;
+  }
   return `${meta.label} · ${b.count} 注 · 种子 ${b.randomSeed}${b.seedGenerated ? '（自动）' : ''} · ${when}`;
 }
 
 function sampleHint(window) {
   const available = state.draws.length;
-  const want = Number(window) || 30;
+  const want = Number(window) || DEFAULT_PICK_WINDOW;
   if (available >= want) return `本地已同步 ${available} 期，本次按近 ${want} 期统计。`;
   return `本地只有 ${available} 期，不足 ${want} 期——本次按实际 ${available} 期统计，样本偏小。到「开奖」页同步或跑 npm run publish:data 可补足。`;
 }
@@ -1027,8 +1033,8 @@ function analysisPanel(f) {
   return `
     <div class="analysis-panel">
       <div class="pick-title">分析权重</div>
-      <label class="check-row"><input id="cand-avoid-patterns" type="checkbox" ${f.avoidPatterns ? 'checked' : ''} /> 避开连号、等差、同尾扎堆</label>
-      <label class="check-row"><input id="cand-avoid-repeat" type="checkbox" ${f.avoidRepeat ? 'checked' : ''} /> 不含上一期开奖号码</label>
+      <label class="check-row"><input id="cand-avoid-patterns" type="checkbox" ${f.avoidPatterns ? 'checked' : ''} /> 排除连号、等差、同尾扎堆（默认不排除）</label>
+      <label class="check-row"><input id="cand-avoid-repeat" type="checkbox" ${f.avoidRepeat ? 'checked' : ''} /> 不含上一期开奖号码（默认允许重复）</label>
       <div class="form-inline">
         <label>统计窗口
           <select id="cand-window">
@@ -1043,23 +1049,25 @@ function analysisPanel(f) {
         <label>和值上限<input id="cand-sum-max" type="number" placeholder="留空=自动" value="${esc(f.sumMax)}" /></label>
       </div>
       <p class="muted small">${sampleHint(f.window)}</p>
+      <p class="muted small">默认用本地全部历史（最多 3000 期）。窗口越大，和值分位与冷号越稳定；本地期数不足时会按实际期数统计并注明。</p>
+      <p class="muted small">连号、等差、同尾、上期重号默认都不限制——它们只是"看起来不像随机"，并不比别的组合更难开。</p>
       <p class="muted small">冷号 = 所选窗口内没出现的号码。这里只把它当"大众较少选"的号码用，不代表它"该开了"——这是两件事。</p>
       <p class="muted small">如果窗口内"一次未出现"的号不足（双色球 100 期窗口通常是 0 个），会自动用遗漏最久的号补足，并在结果里注明。</p>
-      <p class="muted small">和值区间留空时按所选窗口自动推导：双色球取历史 15%–85% 分位，快乐8 用 10 个号的理论分布，不再写死固定值。</p>
+      <p class="muted small">和值区间留空时按所选窗口自动推导：双色球取历史 15%–85% 分位，快乐8 用 10 个号的理论分布。</p>
       <p class="muted small">生成时每注采 600 组候选，丢掉不合格的，再按「拥挤度 + 和值偏离惩罚」取最优；结果卡里会给出完整的筛选漏斗。</p>
     </div>`;
 }
 
 /**
- * AI 分析推荐面板。
- * 说清三件事：它到底做什么（给权重，不给号码）、要花多少钱、密钥不会离开本机。
+ * AI 推荐面板（与「分析选号」完全分开）。
+ * 说清三件事：模型直接给号码、不套任何结构约束、花多少钱 / 密钥不出本机。
  */
-function aiAdvisorPanel(f) {
+function aiPickPanel(f) {
   const c = state.candidates;
   const gateOk = !!(c.gate && c.gate.aiFutureNumber);
   const hasKey = ai.hasKey();
   const model = ai.getModel();
-  const est = estimateBeforeCall(model, 2600, 700);
+  const est = estimateBeforeCall(model, 2800, 900);
   const disabled = c.aiBusy || !gateOk || !hasKey;
 
   const hint = !hasKey
@@ -1071,21 +1079,23 @@ function aiAdvisorPanel(f) {
   return `
     <div class="ai-advisor">
       <div class="form-head">
-        <strong>AI 分析推荐</strong>
+        <strong>AI 推荐（模型自己选号）</strong>
         <span class="gate-tag ${gateOk && hasKey ? 'on' : 'off'}">${
           gateOk && hasKey ? '可用' : '未就绪'
         }</span>
       </div>
-      <p class="muted small">把本机全量历史压缩成统计摘要（约 600 tokens）发给 DeepSeek，让它决定<b>筛选权重</b>；号码仍由本地代码生成并存档，种子和参数都可复现。</p>
+      <p class="muted small">把本机全量历史（最多 3000 期）压缩成统计摘要发给 DeepSeek，让它按<b>自己的策略</b>直接给出 ${f.count} 注号码。</p>
       <ul class="explain-list">
         <li>模型：${esc(model)}</li>
+        <li>样本：本机全部历史，最多 3000 期</li>
         <li>预计花费：约 ${formatCny(est.cny)} / 次（按 ${esc(est.priceLabel)}，实际以账单为准）</li>
-        <li>上传内容：只有统计摘要（频次、遗漏、和值分位等），<b>不含</b>你的号码记录与密钥</li>
-        <li>模型只给权重与理由，<b>不直接给号码</b>——它给的号码不可复现，也没法复盘</li>
+        <li>上传内容：只有统计摘要（频次、遗漏、和值分位、最近 8 期号码），<b>不含</b>你的号码记录与密钥</li>
+        <li><b>号码不受任何条件约束</b>：连号、等差、同尾、上期重号、全大全小都可以；代码只校验范围、个数与重复</li>
+        <li>模型给的号码会原样存档，开奖后可直接复盘；AI 批次不靠种子复现</li>
       </ul>
       <div class="actions">
-        <button class="btn primary" data-act="cand-ai" ${disabled ? 'disabled' : ''}>${
-    c.aiBusy ? 'AI 正在分析…' : '让 AI 分析并推荐'
+        <button class="btn primary" data-act="cand-ai-pick" ${disabled ? 'disabled' : ''}>${
+    c.aiBusy ? 'AI 正在选号…' : '让 AI 分析并选号'
   }</button>
       </div>
       ${hint ? `<p class="small bad-text">${esc(hint)}</p>` : ''}
@@ -1103,9 +1113,41 @@ function aiAdvisorPanel(f) {
     </div>`;
 }
 
-/** 批次里如果带 AI 建议，就把"它凭什么这么选"摊开 */
+/** 批次里如果带 AI 选号信息，就把"它凭什么这么选"摊开 */
 function advisorHtml(batch) {
+  const aiMeta = batch && batch.ai;
   const adv = batch && batch.advisor;
+
+  if (aiMeta) {
+    return `
+      <div class="advisor-result">
+        <div class="form-head">
+          <strong>AI 的选号策略${aiMeta.strategy ? `：${esc(aiMeta.strategy)}` : ''}</strong>
+          <span class="muted small">${esc(aiMeta.model || '')}${
+      aiMeta.costCny !== null && aiMeta.costCny !== undefined ? ` · ${formatCny(aiMeta.costCny)}` : ''
+    }</span>
+        </div>
+        <p class="small">${esc(aiMeta.rationale || '')}</p>
+        <p class="muted small">样本 ${aiMeta.sampleSize || 0} 期 · 号码由模型直接给出，未经和值/奇偶/连号等结构过滤${
+      aiMeta.dropped ? ` · 丢弃不合法 ${aiMeta.dropped} 注` : ''
+    }</p>
+        ${
+          aiMeta.usage
+            ? `<p class="muted small">用量：输入 ${aiMeta.usage.prompt_tokens || 0} / 输出 ${
+                aiMeta.usage.completion_tokens || 0
+              } tokens</p>`
+            : ''
+        }
+        ${
+          aiMeta.warnings && aiMeta.warnings.length
+            ? `<p class="muted small">校验提示：${esc(aiMeta.warnings.join('；'))}</p>`
+            : ''
+        }
+        <p class="muted small">这是模型的偏好，不是预测；中奖概率与任何选号方式完全相同。</p>
+      </div>`;
+  }
+
+  // 旧批次（v1.6.x）：模型给权重、本地代码生成号码
   if (!adv) return '';
   const a = adv.advice || {};
   const bits = [];
@@ -1115,27 +1157,18 @@ function advisorHtml(batch) {
   if (a.include && a.include.length) bits.push(`建议包含 ${a.include.map(pad2).join(' ')}`);
   if (a.exclude && a.exclude.length) bits.push(`建议避开 ${a.exclude.map(pad2).join(' ')}`);
   if (typeof a.includeCold === 'number') bits.push(`冷号至少 ${a.includeCold} 个`);
-  if (a.avoidRepeat === false) bits.push('允许含上期号码');
-  if (a.avoidPatterns === false) bits.push('不限制连号等差');
 
   return `
     <div class="advisor-result">
       <div class="form-head">
-        <strong>AI 的判断</strong>
+        <strong>AI 的判断（旧版：只给权重）</strong>
         <span class="muted small">${esc(adv.model || '')}${
     adv.costCny !== null && adv.costCny !== undefined ? ` · ${formatCny(adv.costCny)}` : ''
   }</span>
       </div>
       <p class="small">${esc(adv.rationale || '')}</p>
       ${bits.length ? `<p class="muted small">据此设定的权重：${esc(bits.join(' · '))}</p>` : ''}
-      ${
-        adv.usage
-          ? `<p class="muted small">用量：输入 ${adv.usage.prompt_tokens || 0} / 输出 ${
-              adv.usage.completion_tokens || 0
-            } tokens · 样本 ${adv.sampleSize || 0} 期</p>`
-          : ''
-      }
-      <p class="muted small">这是模型的偏好推测，不是预测；中奖概率与任何选号方式完全相同。号码由本地代码按上述权重生成，参数已入库。</p>
+      <p class="muted small">这是模型的偏好推测，不是预测；中奖概率与任何选号方式完全相同。</p>
     </div>`;
 }
 
@@ -1167,7 +1200,11 @@ function candidatesView() {
         <strong>候选组合</strong>
         <span class="gate-tag on">已开启</span>
       </div>
-      <p class="muted small">生成的是号码组合，不是购买记录。同一「随机种子 + 参数」永远得到同一批号码，便于复盘。</p>
+      <p class="muted small">${
+        f.strategy === 'ai'
+          ? 'AI 推荐的号码由模型直接给出，按返回原文存档；每次点都会重新请求，结果会不同。'
+          : '生成的是号码组合，不是购买记录。同一「随机种子 + 参数」永远得到同一批号码，便于复盘。'
+      }</p>
 
       <div class="segmented">
         ${[GAME.SSQ, GAME.KL8]
@@ -1189,7 +1226,11 @@ function candidatesView() {
       <div class="form-inline">
         <label>注数（1–5）<input id="cand-count" type="number" min="1" max="5" value="${f.count}" /></label>
         <label>目标期号<input id="cand-issue" type="text" inputmode="numeric" maxlength="7" placeholder="如 2026127" value="${esc(f.targetIssue)}" /></label>
-        <label>随机种子（可留空）<input id="cand-seed" type="text" maxlength="64" placeholder="留空=自动生成" value="${esc(f.seed)}" /></label>
+        ${
+          f.strategy === 'ai'
+            ? ''
+            : `<label>随机种子（可留空）<input id="cand-seed" type="text" maxlength="64" placeholder="留空=自动生成" value="${esc(f.seed)}" /></label>`
+        }
       </div>
 
       ${f.strategy === 'preference'
@@ -1200,10 +1241,16 @@ function candidatesView() {
         : ''}
 
       ${f.strategy === 'analyzed' ? analysisPanel(f) : ''}
-      ${f.strategy === 'analyzed' ? aiAdvisorPanel(f) : ''}
+      ${f.strategy === 'ai' ? aiPickPanel(f) : ''}
 
       <div class="actions">
-        <button class="btn primary" data-act="cand-generate" ${c.busy ? 'disabled' : ''}>${c.busy ? '生成中…' : '生成'}</button>
+        ${
+          f.strategy === 'ai'
+            ? ''
+            : `<button class="btn primary" data-act="cand-generate" ${c.busy ? 'disabled' : ''}>${
+                c.busy ? '生成中…' : '生成'
+              }</button>`
+        }
         <button class="link" data-act="cand-disable">关闭候选功能</button>
       </div>
       ${c.error ? `<p class="small bad-text">${esc(c.error)}</p>` : ''}
@@ -1214,12 +1261,20 @@ function candidatesView() {
           <div class="form-head">
             <strong>本次结果</strong>
             <div class="inline-actions">
-              <button class="link" data-act="cand-use-seed" data-id="${last.id}">复现这批</button>
+              ${
+                last.strategy === 'ai'
+                  ? ''
+                  : `<button class="link" data-act="cand-use-seed" data-id="${last.id}">复现这批</button>`
+              }
               <button class="link" data-act="cand-import" data-id="${last.id}">导入为草稿</button>
             </div>
           </div>
           <div class="muted small">${esc(batchMetaLine(last))} · 算法 ${esc(last.algorithmVersion)}</div>
-          <div class="muted small">种子只用于复盘：想换一批直接再点「生成」（每次都会换新种子）；想重放这一批才点「复现这批」。</div>
+          <div class="muted small">${
+            last.strategy === 'ai'
+              ? 'AI 批次以模型返回的号码原文存档，种子只作记录；想换一批直接再点「让 AI 分析并选号」。'
+              : '种子只用于复盘：想换一批直接再点「生成」（每次都会换新种子）；想重放这一批才点「复现这批」。'
+          }</div>
           ${
             last.targetIssue
               ? `<div class="muted small">目标期 ${esc(last.targetIssue)}</div>`
@@ -1268,7 +1323,9 @@ function candidatesView() {
           </div>
           ${
             c.detail === b.id
-              ? `${batchGroupsHtml(b)}${tradeoffHtml(b.tradeoff)}${analysisExplainHtml(b)}${b.review ? batchReviewHtml(b.review) : ''}`
+              ? `${batchGroupsHtml(b)}${tradeoffHtml(b.tradeoff)}${analysisExplainHtml(b)}${advisorHtml(b)}${
+                  b.review ? batchReviewHtml(b.review) : ''
+                }`
               : ''
           }
         </div>`
@@ -2116,7 +2173,7 @@ async function onAction(act, el) {
     notify(`已生成 ${res.batch.count} 注（随机种子 ${res.batch.randomSeed}${crowd}）`, 'ok');
     return;
   }
-  if (act === 'cand-ai') {
+  if (act === 'cand-ai-pick') {
     const f = readCandForm();
     state.candidates.form = f;
     state.candidates.aiError = '';
@@ -2131,10 +2188,11 @@ async function onAction(act, el) {
         throw new Error('AI 生成未开启：重新开启候选功能时勾选"同时允许 AI 助手调用"');
       }
 
-      const built = await repo.buildAiBrief(state.game, Number(f.window) || 0);
+      // AI 推荐默认吃满本地历史（上限 3000 期），与「分析选号」的窗口选项无关
+      const built = await repo.buildAiBrief(state.game, DEFAULT_PICK_WINDOW);
       if (!built.ok) throw new Error(built.message);
 
-      const adv = await ai.recommend({ briefText: built.text, game: state.game });
+      const adv = await ai.pick({ briefText: built.text, game: state.game, count: f.count });
       if (!adv.ok) {
         const e = new Error(adv.message || 'AI 返回无法解析');
         e.rawSnippet = adv.rawSnippet || '';
@@ -2143,21 +2201,19 @@ async function onAction(act, el) {
 
       const res = await repo.generateCandidateBatch({
         game: state.game,
-        strategy: 'analyzed',
+        strategy: 'ai',
         count: f.count,
         targetIssue: f.targetIssue || undefined,
-        analysis: { ...buildAnalysisInput(f), ...adv.advice },
-        advisor: {
-          provider: 'deepseek',
+        aiTickets: adv.tickets,
+        ai: {
           model: adv.model,
           promptVersion: adv.promptVersion,
+          strategy: adv.strategy,
           rationale: adv.rationale,
-          advice: adv.advice,
           warnings: adv.warnings || [],
           usage: adv.usage,
           costCny: adv.cost ? adv.cost.cny : null,
           sampleSize: built.brief.windowUsed,
-          createdAt: new Date().toISOString(),
         },
       });
 
@@ -2167,7 +2223,7 @@ async function onAction(act, el) {
       state.candidates.form = { ...f, seed: '' };
       await refreshAll();
       notify(
-        `AI 已给出权重并生成 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}${
+        `AI 已按「${adv.strategy || '自己的策略'}」给出 ${res.batch.count} 注（${adv.model}，约 ${adv.costText}${
           adv.retried ? '，首次输出不完整已自动重试' : ''
         }）`,
         'ok'
@@ -4500,6 +4556,7 @@ const {
   sameTailPairs,
   CROWD_MODEL_VERSION,
 } = require('./analysis');
+const { normalizeAiTickets, CODE: AI_TICKET_CODE } = require('./ai-tickets');
 
 const ALGORITHM_VERSION = 'candidate@1.0.0';
 
@@ -4508,6 +4565,7 @@ const STRATEGY = {
   BALANCED: 'balanced',
   PREFERENCE: 'preference',
   ANALYZED: 'analyzed',
+  AI: 'ai',
 };
 
 const STRATEGY_META = {
@@ -4525,7 +4583,11 @@ const STRATEGY_META = {
   },
   [STRATEGY.ANALYZED]: {
     label: '分析选号',
-    desc: '在结构合格的前提下，挑「拥挤度最低」的组合：避开生日区扎堆、连号等差、上期重号，并可要求带冷门号。',
+    desc: '在结构合格的前提下，挑「拥挤度最低」的组合：避开生日区扎堆，并可要求带冷门号。默认不限制连号、等差与上期重号。',
+  },
+  [STRATEGY.AI]: {
+    label: 'AI 推荐',
+    desc: '由 DeepSeek 按它自己的策略直接给出号码，不受和值、奇偶、连号、等差、上期重号等任何结构约束；代码只校验范围、个数与重复。',
   },
 };
 
@@ -4541,6 +4603,7 @@ const CODE = {
   NO_ROOM: 'NO_ROOM',
   DUPLICATE_EXHAUSTED: 'DUPLICATE_EXHAUSTED',
   BAD_ANALYSIS: 'BAD_ANALYSIS',
+  BAD_AI_TICKETS: 'BAD_AI_TICKETS',
 };
 
 const MIN_COUNT = 1;
@@ -4812,14 +4875,23 @@ function groupKey(game, numbers) {
   return `${list.join(',')}${tail}`;
 }
 
+/** 界面展示用的号码文本：双色球 "01 02 … + 07"，快乐8 十个号 */
+function displayTextOf(game, numbers) {
+  if (game === GAME.SSQ) {
+    return `${numbers.red.map((n) => String(n).padStart(2, '0')).join(' ')} + ${String(numbers.blue).padStart(2, '0')}`;
+  }
+  return numbers.kl8.map((n) => String(n).padStart(2, '0')).join(' ');
+}
+
 /* ---------------- 分析选号：拥挤度优化 ---------------- */
 
 const ANALYSIS_DEFAULTS = {
-  avoidPatterns: true,
-  avoidRepeat: true,
+  // 默认吃满本地全部历史（上限 3000 期）：样本越大，分位与冷号越稳。
+  avoidPatterns: false,
+  avoidRepeat: false,
   includeCold: 0,
   maxCrowdIndex: 92,
-  window: 30,
+  window: 3000,
 };
 
 /** 冷号统计窗口：只能从这几个值里选（与统计页保持一致） */
@@ -5086,7 +5158,7 @@ function generateCandidates(input) {
 
   const strategy = src.strategy || STRATEGY.RANDOM;
   if (!Object.values(STRATEGY).includes(strategy)) {
-    return { ok: false, code: CODE.BAD_STRATEGY, message: '策略只能是 random / balanced / preference' };
+    return { ok: false, code: CODE.BAD_STRATEGY, message: '策略只能是 random / balanced / preference / analyzed / ai' };
   }
 
   const count = src.count === undefined || src.count === null ? DEFAULT_COUNT : Number(src.count);
@@ -5143,6 +5215,74 @@ function generateCandidates(input) {
     return { ok: false, code: CODE.BAD_SEED, message: seedRes.message };
   }
   const rng = createRng(seedRes.seed);
+
+  /**
+   * AI 推荐：号码由模型给出，代码只做合法性与去重校验（docs/decisions.md D41）。
+   * 刻意不套和值/奇偶/连号/等差/上期重号等任何条件——要的就是模型自己的策略。
+   * 模型给的号码原文会随批次一起入库，开奖后可以直接复盘；种子只用于批次标识。
+   */
+  if (strategy === STRATEGY.AI) {
+    const aiMeta = src.ai && typeof src.ai === 'object' ? src.ai : {};
+    const normalized = normalizeAiTickets(game, src.aiTickets);
+    if (!normalized.ok) {
+      return {
+        ok: false,
+        code: CODE.BAD_AI_TICKETS,
+        message: `AI 没有给出可用号码：${normalized.warnings[0] || '返回为空'}`,
+        warnings: normalized.warnings,
+      };
+    }
+    if (normalized.tickets.length < count) {
+      return {
+        ok: false,
+        code: CODE.BAD_AI_TICKETS,
+        message: `AI 只给出 ${normalized.tickets.length} 注有效号码（要求 ${count} 注）。${
+          normalized.warnings[0] ? `${normalized.warnings[0]}；` : ''
+        }再点一次通常就好了`,
+        warnings: normalized.warnings,
+      };
+    }
+
+    const groups = normalized.tickets.slice(0, count).map((t, i) => ({
+      index: i,
+      numbers: t.numbers,
+      key: t.key,
+      displayText: displayTextOf(game, t.numbers),
+    }));
+
+    return {
+      ok: true,
+      code: CODE.OK,
+      batch: {
+        algorithmVersion: ALGORITHM_VERSION,
+        game,
+        strategy,
+        count: groups.length,
+        randomSeed: seedRes.seed,
+        seedGenerated: seedRes.generated,
+        parameterSnapshot: snapshotParams(game, params),
+        targetIssue,
+        complianceState: src.complianceState || null,
+        createdAt: (src.now instanceof Date ? src.now : new Date()).toISOString(),
+        analysis: null,
+        crowdSummary: null,
+        tradeoff: null,
+        ai: {
+          source: 'model',
+          model: aiMeta.model || null,
+          promptVersion: aiMeta.promptVersion || null,
+          strategy: aiMeta.strategy || null,
+          rationale: aiMeta.rationale || '',
+          sampleSize: Number(aiMeta.sampleSize) || 0,
+          usage: aiMeta.usage || null,
+          costCny: typeof aiMeta.costCny === 'number' ? aiMeta.costCny : null,
+          dropped: normalized.dropped,
+          warnings: normalized.warnings.concat(Array.isArray(aiMeta.warnings) ? aiMeta.warnings : []),
+        },
+        groups,
+      },
+    };
+  }
 
   const groups = [];
   const seen = new Set();
@@ -5292,9 +5432,7 @@ function generateCandidates(input) {
       index: i,
       numbers: built.numbers,
       key: built.key,
-      displayText: game === GAME.SSQ
-        ? `${built.numbers.red.map((n) => String(n).padStart(2, '0')).join(' ')} + ${String(built.numbers.blue).padStart(2, '0')}`
-        : built.numbers.kl8.map((n) => String(n).padStart(2, '0')).join(' '),
+      displayText: displayTextOf(game, built.numbers),
       ...(built.crowd
         ? {
             crowd: {
@@ -5875,6 +6013,130 @@ module.exports = {
   sameTailPairs,
   acValue,
 };
+
+});
+
+/* ===== shared/domain/ai-tickets.js ===== */
+__define("shared/domain/ai-tickets.js", function(module, exports, require){
+/**
+ * AI 直接给出的号码：只做"合法性"校验，不做任何结构筛选。
+ *
+ * 与 analyzed（本地拥挤度优化）的区别（见 docs/decisions.md D41）：
+ *   - analyzed：号码由本地代码采样，受和值/奇偶/连号等条件约束；
+ *   - ai：号码由模型给出，允许连号、等差、同尾、上期重号、全大/全小，
+ *         代码只检查"是否在这个彩种的号码范围内、个数对不对、有没有重复"。
+ *
+ * 这里不判奖、不算钱、不评价"好不好"，只把模型输出变成可以入库的结构。
+ * 任何越界/缺号/重复的注一律整注丢弃并留下原因，绝不"帮忙补号"。
+ */
+
+const { GAME, GAME_META } = require('../constants/games');
+
+const CODE = {
+  OK: 'OK',
+  EMPTY: 'AI_TICKETS_EMPTY',
+  NOT_ENOUGH: 'AI_TICKETS_NOT_ENOUGH',
+};
+
+function limitsOf(game) {
+  const meta = GAME_META[game];
+  if (game === GAME.SSQ) {
+    return {
+      min: meta.redMin,
+      max: meta.redMax,
+      need: meta.redCount,
+      blueMin: meta.blueMin,
+      blueMax: meta.blueMax,
+    };
+  }
+  return { min: meta.min, max: meta.max, need: meta.count, blueMin: null, blueMax: null };
+}
+
+function keyOf(game, numbers) {
+  const main = game === GAME.SSQ ? numbers.red : numbers.kl8;
+  const tail = game === GAME.SSQ ? `|${numbers.blue}` : '';
+  return `${main.join(',')}${tail}`;
+}
+
+/**
+ * @param {'ssq'|'kl8'} game
+ * @param {Array} raw 模型给的 tickets，元素可以是 {numbers, blue} 或纯数组
+ * @returns {{ok:boolean, code:string, tickets:Array, warnings:string[], dropped:number}}
+ */
+function normalizeAiTickets(game, raw) {
+  const limits = limitsOf(game);
+  const warnings = [];
+  const tickets = [];
+  const seen = new Set();
+
+  if (!Array.isArray(raw) || !raw.length) {
+    return { ok: false, code: CODE.EMPTY, tickets: [], warnings: ['AI 没有返回任何号码'], dropped: 0 };
+  }
+
+  raw.forEach((item, index) => {
+    const label = `第 ${index + 1} 注`;
+    const rawNumbers = Array.isArray(item) ? item : item && Array.isArray(item.numbers) ? item.numbers : null;
+    if (!rawNumbers) {
+      warnings.push(`${label}没有 numbers 字段，已丢弃`);
+      return;
+    }
+
+    const numbers = [];
+    let bad = null;
+    for (const value of rawNumbers) {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < limits.min || n > limits.max) {
+        bad = `${label}含越界号码 ${value}（应为 ${limits.min}–${limits.max} 的整数），已丢弃`;
+        break;
+      }
+      if (numbers.includes(n)) {
+        bad = `${label}号码重复（${n}），已丢弃`;
+        break;
+      }
+      numbers.push(n);
+    }
+    if (bad) {
+      warnings.push(bad);
+      return;
+    }
+    if (numbers.length !== limits.need) {
+      warnings.push(`${label}有 ${numbers.length} 个号，需要 ${limits.need} 个，已丢弃`);
+      return;
+    }
+
+    numbers.sort((a, b) => a - b);
+
+    let blue = null;
+    if (game === GAME.SSQ) {
+      blue = Number(item && item.blue);
+      if (!Number.isInteger(blue) || blue < limits.blueMin || blue > limits.blueMax) {
+        warnings.push(`${label}蓝球缺失或越界（应为 ${limits.blueMin}–${limits.blueMax}），已丢弃`);
+        return;
+      }
+    }
+
+    const numbersObj = {
+      red: game === GAME.SSQ ? numbers : [],
+      blue,
+      kl8: game === GAME.KL8 ? numbers : [],
+    };
+    const key = keyOf(game, numbersObj);
+    if (seen.has(key)) {
+      warnings.push(`${label}与前面某一注完全相同，已去重`);
+      return;
+    }
+    seen.add(key);
+    tickets.push({ index: tickets.length, numbers: numbersObj, key });
+  });
+
+  const dropped = raw.length - tickets.length;
+  if (!tickets.length) {
+    return { ok: false, code: CODE.EMPTY, tickets: [], warnings, dropped };
+  }
+  return { ok: true, code: CODE.OK, tickets, warnings, dropped };
+}
+
+module.exports = { CODE, normalizeAiTickets, keyOf };
 
 });
 
@@ -7359,7 +7621,7 @@ const { buildSystemPrompt, FINALIZE_INSTRUCTION, SYSTEM_PROMPT_VERSION } = requi
 const { getToolSchemas } = require('../../shared/ai/tools');
 const { runToolLoop } = require('../../shared/ai/orchestrator');
 const { createExecutors } = require('../../shared/cloud/aiTools');
-const { buildAdvisorMessages, parseAdvice, ADVISOR_PROMPT_VERSION } = require('../../shared/ai/advisor');
+const { buildPickerMessages, parseTickets, PICKER_PROMPT_VERSION } = require('../../shared/ai/picker');
 const { costOf, estimateBeforeCall, formatCny } = require('../../shared/ai/pricing');
 const {
   ENDPOINT,
@@ -7611,10 +7873,10 @@ function createAi(options = {}) {
   }
 
   /**
-   * 让模型输出筛选权重（不输出号码）。
-   * @param {{briefText:string, game:'ssq'|'kl8'}} input
+   * 让模型按自己的策略直接给出号码（不套任何结构约束）。
+   * @param {{briefText:string, game:'ssq'|'kl8', count:number}} input
    */
-  async function recommend(input) {
+  async function pick(input) {
     if (!hasKey()) {
       throw Object.assign(new Error('还没有填写 DeepSeek 密钥，先去「AI」页填一个'), { code: 'AI_NO_KEY' });
     }
@@ -7623,14 +7885,16 @@ function createAi(options = {}) {
       throw Object.assign(new Error('缺少统计摘要，无法让 AI 分析'), { code: 'AI_NO_BRIEF' });
     }
 
-    const messages = buildAdvisorMessages(briefText);
+    const game = input && input.game === 'kl8' ? 'kl8' : 'ssq';
+    const count = Math.min(Math.max(Number(input && input.count) || 3, 1), 5);
+    const messages = buildPickerMessages(briefText, { game, count });
     const baseOptions = {
-      temperature: 0.3,
-      maxTokens: 1600,
-      // 官方 JSON 模式：保证返回合法 JSON（前提是提示词里也要求了 JSON）
+      // 选号需要发散：同一份摘要每次给出不同号码是预期行为
+      temperature: 0.9,
+      maxTokens: 1400,
+      // 官方 JSON 模式：保证返回合法 JSON（提示词里也要求了 JSON）
       responseFormat: { type: 'json_object' },
-      // 思考模式默认开启，且思考内容与回答共用 max_tokens。
-      // 不关掉的话，900 tokens 会被思考吃干，JSON 直接截断 —— 这就是"格式有问题"的根因。
+      // 思考模式默认开启，且与回答共用 max_tokens；不关会把号码 JSON 挤掉
       thinking: { type: 'disabled' },
     };
 
@@ -7648,7 +7912,7 @@ function createAi(options = {}) {
     };
 
     let out = await call(messages, baseOptions);
-    let parsed = parseAdvice(out.content, { game: input.game });
+    let parsed = parseTickets(out.content, { game, count });
     let retried = false;
 
     if (!parsed.ok) {
@@ -7658,20 +7922,23 @@ function createAi(options = {}) {
       const retryMessages = messages.concat([
         {
           role: 'user',
-          content:
-            '上一次的输出为空或不是合法 JSON。现在只输出一个 JSON 对象，不要解释、不要代码块、不要思考过程，字段严格按 system 给出的 schema。',
+          content: `上一次的输出不能用：${
+            parsed.message || '不是合法 JSON'
+          }。现在只输出一个 JSON 对象，不要解释、不要代码块、不要思考过程；tickets 必须正好 ${count} 注，每注的号码个数、范围、升序与去重都要符合 system 里的要求。`,
         },
       ]);
-      out = await call(retryMessages, { ...baseOptions, maxTokens: 2600 });
-      parsed = parseAdvice(out.content, { game: input.game });
+      out = await call(retryMessages, { ...baseOptions, maxTokens: 2400 });
+      parsed = parseTickets(out.content, { game, count });
     }
 
     if (!parsed.ok) {
       const why =
         out.finishReason === 'length'
           ? '输出被截断（max_tokens 用尽）'
-          : parsed.code === 'EMPTY_ADVICE'
+          : parsed.code === 'EMPTY_PICK'
           ? '返回为空'
+          : parsed.code === 'INCOMPLETE_TICKETS'
+          ? '号码不完整'
           : '不是合法 JSON';
       return {
         ok: false,
@@ -7688,14 +7955,16 @@ function createAi(options = {}) {
     return {
       ok: true,
       model,
-      advice: parsed.advice,
+      tickets: parsed.tickets,
+      strategy: parsed.strategy,
       rationale: parsed.rationale,
       warnings: parsed.warnings,
+      dropped: parsed.dropped,
       usage: out.usage || null,
       cost,
       costText: formatCny(cost.cny),
-      promptVersion: ADVISOR_PROMPT_VERSION,
-      estimate: estimateBeforeCall(model, briefText.length + 1200),
+      promptVersion: PICKER_PROMPT_VERSION,
+      estimate: estimateBeforeCall(model, briefText.length + 1400),
       finishReason: out.finishReason || null,
       retried,
     };
@@ -7730,7 +7999,7 @@ function createAi(options = {}) {
     keyMode,
     maskedKey,
     chat,
-    recommend,
+    pick,
     listModels,
     verifyKey,
     callModel,
@@ -8840,68 +9109,90 @@ module.exports = { createExecutors, stripPrivate, summaryOfDraw };
 
 });
 
-/* ===== shared/ai/advisor.js ===== */
-__define("shared/ai/advisor.js", function(module, exports, require){
+/* ===== shared/ai/picker.js ===== */
+__define("shared/ai/picker.js", function(module, exports, require){
 /**
- * AI 选号顾问：让模型**决定筛选权重**，不让它直接吐号码。
+ * AI 选号（ai_picker@1.0.0）：让模型**直接给出号码**，而不是给权重。
  *
- * 为什么这样分工（这是本项目的红线，不随模型能力变化）：
- *   - 模型直接给号码不可复现：同一句话问两次，结果不同，开奖后无法复盘；
- *   - 模型会编造"冷热回补"之类不存在的规律，一旦写进号码里就成了伪预测；
- *   - 但模型确实擅长"把一堆统计事实读成一个判断"——所以让它输出
- *     `{和值区间, 奇偶区间, 必含/排除号, 冷号个数, 理由}`，
- *     再由确定性代码按这些权重生成，种子与参数全入库，可重放。
+ * 为什么改（docs/decisions.md D41）：
+ *   - 旧方案（ai_advisor）让模型输出和值/奇偶/冷号等权重，再由本地代码在约束内采样，
+ *     结果和"分析选号"高度同质，用户认为看不出模型自己的判断；
+ *   - 新方案把选号权交给模型：允许连号、等差、同尾、上期重号、全大/全小，
+ *     代码只校验"范围 / 个数 / 是否重复"，不合法就整注丢弃，绝不补号。
+ *
+ * 仍然守住的两条：
+ *   1. 不许宣称能提高中奖概率，不许编造统计数字；
+ *   2. 只输出 JSON，号码原文随批次入库，开奖后可复盘。
  */
 
 const { GAME, GAME_META } = require('../constants/games');
+const { normalizeAiTickets, CODE: TICKET_CODE } = require('../domain/ai-tickets');
 
-const ADVISOR_PROMPT_VERSION = 'ai_advisor@1.0.0';
-const ALLOWED_WINDOWS = [30, 50, 100, 200, 300, 1000, 3000];
+const PICKER_PROMPT_VERSION = 'ai_picker@1.0.0';
 
-const SCHEMA = `{
-  "window": 30 | 50 | 100 | 200 | 300 | 1000 | 3000,
-  "includeCold": 0 | 1 | 2,
-  "avoidPatterns": true | false,
-  "avoidRepeat": true | false,
-  "sumRange": [整数, 整数],
-  "oddRange": [整数, 整数],
-  "include": [整数, ...],
-  "exclude": [整数, ...],
-  "maxCrowdIndex": 60-100 的整数,
-  "rationale": "不超过 160 字的中文说明"
+function schemaFor(game, count) {
+  if (game === GAME.KL8) {
+    return `{
+  "strategy": "不超过 20 字的策略名，例如「分区轮转」「遗漏优先」",
+  "rationale": "不超过 200 字的中文说明：你依据了什么、怎么取舍，并声明这是偏好不是预测",
+  "tickets": [
+    { "numbers": [10 个 1–80 的整数，升序、互不重复] }
+  ]
 }`;
+  }
+  return `{
+  "strategy": "不超过 20 字的策略名，例如「冷热混合」「形态分散」",
+  "rationale": "不超过 200 字的中文说明：你依据了什么、怎么取舍，并声明这是偏好不是预测",
+  "tickets": [
+    { "numbers": [6 个 1–33 的整数，升序、互不重复], "blue": 1–16 的整数 }
+  ]
+}`;
+}
 
-const SYSTEM_PROMPT = `你是一个彩票号码"筛选权重"顾问。你面对的彩种是双色球或快乐8选十，每期独立随机，历史不影响未来。
+/**
+ * @param {string} briefText 统计摘要（shared/domain/brief.js）
+ * @param {{game:'ssq'|'kl8', count:number}} options
+ */
+function buildPickerMessages(briefText, options = {}) {
+  const game = options.game === GAME.KL8 ? GAME.KL8 : GAME.SSQ;
+  const meta = GAME_META[game];
+  const count = Math.min(Math.max(Number(options.count) || 3, 1), 5);
+  const need = game === GAME.SSQ ? meta.redCount : meta.count;
+  const min = game === GAME.SSQ ? meta.redMin : meta.min;
+  const max = game === GAME.SSQ ? meta.redMax : meta.max;
 
-你的任务：读用户给的历史统计摘要，输出一组筛选权重，交给程序去生成号码。你**不输出任何号码组合**。
+  const system = `你是「竞彩助手」的选号顾问，服务一位成年个人用户，用于他自己的号码记录与复盘。彩种：${meta.name}，一注 ${need} 个号（${min}–${max}）${
+    game === GAME.SSQ ? '，另有 1 个蓝球（1–16）' : ''
+  }。
 
-必须遵守：
-1. 不得声称能提高中奖概率，不得使用"必出""回补""该开了""命中率更高"这类说法。中奖概率与任何选号方式完全相同，这点不能含糊。
-2. 只输出**一个 JSON 对象**，不要 markdown 代码块、不要前后解释、不要注释。字段必须来自下面的 schema，不得新增字段。
-3. include / exclude 是"你判断值得包含 / 应当避开的号码"，最多 3 个 / 6 个。它们只是你的推测，不构成预测。
-4. 只能引用用户消息里给出的统计数字，不得编造样本量、中奖率、投注人数。
-5. rationale 要写清两件事：你依据了哪些统计事实；你为什么要这样设权重。不超过 160 字，并明确"这是偏好推测，不是预测"。
-6. sumRange / oddRange 必须与给出的彩种匹配（双色球一注 6 个红球；快乐8 一注 10 个号，范围 1–80）。
-7. 如果统计样本很小（少于 50 期），window 请选较小的值并在 rationale 里指出样本不足。
+你的任务：读用户给的历史统计摘要，用**你自己的一套策略**直接给出 ${count} 注号码。
+
+关于策略：
+1. 你可以参考公开的彩票研究（频次、遗漏、和值/奇偶/分区分布、连号与重号现象、冷热搭配等），也可以按你自己的判断组织号码。
+2. 号码**不受任何结构约束**：允许连号、允许等差、允许同尾、允许包含上一期开出的号码、允许全大或全小、允许和值偏极端。不要为了"看起来均衡"而修改你的选择。
+3. ${count} 注之间不要完全相同；可以共用部分号码，但每注应体现你的策略。
+4. 每期开奖是独立随机事件，任何方法都不能提高中奖概率。你可以有偏好，但不得声称"必出""该开了""回补""命中率更高"，也不得编造摘要里没有的统计数字。
+5. 只使用用户消息里给出的统计事实；摘要没说的，就不要当成事实写。
+
+输出要求：
+1. 只输出**一个 JSON 对象**，不要 markdown 代码块、不要前后解释、不要注释。
+2. tickets 必须正好 ${count} 注；每注 numbers 必须正好 ${need} 个互不重复的整数，升序排列${
+    game === GAME.SSQ ? '，并带一个 1–16 的 blue' : ''
+  }。
+3. strategy 用一句短标签概括你的思路；rationale 说清依据与取舍，并明确"这是偏好推测，不是预测"。
 
 JSON schema：
-${SCHEMA}`;
+${schemaFor(game, count)}`;
 
-function buildAdvisorMessages(briefText) {
   return [
-    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'system', content: system },
     {
       role: 'user',
-      content: `${briefText}\n\n请按 schema 输出 JSON。记住：只输出 JSON，不要号码组合。`,
+      content: `${briefText}\n\n请按 schema 输出 JSON：${count} 注号码，不要解释。`,
     },
   ];
 }
 
-function isInt(v) {
-  return typeof v === 'number' && Number.isInteger(v);
-}
-
-/** 从模型回答里抠出第一个 JSON 对象（容忍 ```json 包裹或前后废话） */
 function asObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
 }
@@ -8927,8 +9218,7 @@ function cleanText(text) {
 
 /**
  * 从任意文本里扫出所有"配平"的 JSON 对象。
- * 不用"第一个 { 到最后一个 }"：模型常在 JSON 前后夹带示例或解释，
- * 那种粗暴切片会拼出非法 JSON（这也是之前报"格式有问题"的原因之一）。
+ * 不用"第一个 { 到最后一个 }"：模型常在 JSON 前后夹带示例或解释。
  */
 function scanObjects(text) {
   const out = [];
@@ -8991,7 +9281,7 @@ function dropTrailingCommas(text) {
 
 /**
  * 修复被截断的 JSON：从后往前在每个"，{，["处切开，补齐未闭合的括号再试。
- * 只用于"模型输出被 max_tokens 截断"这种场景，截掉的部分通常是 rationale 尾部。
+ * 只用于"输出被 max_tokens 截断"这种场景，截掉的部分通常是 rationale 尾部。
  */
 function repairTruncated(text) {
   const cuts = [];
@@ -9055,119 +9345,83 @@ function extractJson(text) {
 }
 
 /**
- * 把模型的输出夹到安全范围里。任何越界字段直接丢弃（回到默认），不做"猜你想表达"。
- * @param {string} text 模型回答
- * @param {{game:'ssq'|'kl8'}} options
+ * 解析模型的选号结果。
+ * @param {string} text
+ * @param {{game:'ssq'|'kl8', count:number}} options
  */
-function parseAdvice(text, options = {}) {
+function parseTickets(text, options = {}) {
   const game = options.game === GAME.KL8 ? GAME.KL8 : GAME.SSQ;
-  const meta = GAME_META[game];
-  const count = game === GAME.SSQ ? meta.redCount : meta.count;
-  const lo = game === GAME.SSQ ? meta.redMin : meta.min;
-  const hi = game === GAME.SSQ ? meta.redMax : meta.max;
-
+  const count = Math.min(Math.max(Number(options.count) || 3, 1), 5);
   const source = String(text || '');
   const json = extractJson(source);
+
   if (!json) {
     const empty = !cleanText(source);
     return {
       ok: false,
-      code: empty ? 'EMPTY_ADVICE' : 'BAD_ADVICE',
+      code: empty ? 'EMPTY_PICK' : 'BAD_PICK',
       message: empty
         ? 'AI 这次没有返回内容（可能被思考过程占满，或输出被截断）'
         : 'AI 返回的不是合法 JSON，这次没有生成号码',
       rawSnippet: source.replace(/\s+/g, ' ').slice(0, 240),
+      warnings: [],
     };
   }
 
-  const warnings = [];
-  const advice = {};
+  const normalized = normalizeAiTickets(game, json.tickets);
+  const warnings = normalized.warnings.slice();
 
-  if (ALLOWED_WINDOWS.includes(Number(json.window))) advice.window = Number(json.window);
-  else if (json.window !== undefined) warnings.push('window 不在允许值内，已忽略');
-
-  if (json.includeCold !== undefined) {
-    const n = Number(json.includeCold);
-    if (isInt(n) && n >= 0 && n <= 2) advice.includeCold = n;
-    else warnings.push('includeCold 越界，已忽略');
+  if (!normalized.ok) {
+    return {
+      ok: false,
+      code: normalized.code === TICKET_CODE.EMPTY ? 'BAD_TICKETS' : 'INCOMPLETE_TICKETS',
+      message: `AI 返回的号码全部不合法：${warnings[0] || '格式不符合要求'}`,
+      rawSnippet: source.replace(/\s+/g, ' ').slice(0, 240),
+      warnings,
+    };
+  }
+  if (normalized.tickets.length < count) {
+    return {
+      ok: false,
+      code: 'INCOMPLETE_TICKETS',
+      message: `AI 只给出 ${normalized.tickets.length} 注有效号码（要求 ${count} 注）：${
+        warnings[0] || '格式不符合要求'
+      }`,
+      rawSnippet: source.replace(/\s+/g, ' ').slice(0, 240),
+      warnings,
+    };
   }
 
-  for (const key of ['avoidPatterns', 'avoidRepeat']) {
-    if (json[key] !== undefined) {
-      if (typeof json[key] === 'boolean') advice[key] = json[key];
-      else warnings.push(`${key} 不是布尔值，已忽略`);
-    }
-  }
-
-  if (json.maxCrowdIndex !== undefined) {
-    const n = Number(json.maxCrowdIndex);
-    if (isInt(n) && n >= 60 && n <= 100) advice.maxCrowdIndex = n;
-    else warnings.push('maxCrowdIndex 越界，已忽略');
-  }
-
-  const pair = (value, name, minWidth, upper) => {
-    if (value === undefined) return null;
-    if (!Array.isArray(value) || value.length !== 2) {
-      warnings.push(`${name} 不是长度为 2 的数组，已忽略`);
-      return null;
-    }
-    const [a, b] = value.map(Number);
-    if (!isInt(a) || !isInt(b) || a > b || a < 0 || b > upper || b - a < minWidth) {
-      warnings.push(`${name} 区间不合理，已忽略`);
-      return null;
-    }
-    return [a, b];
-  };
-
-  const sum = pair(json.sumRange, 'sumRange', 15, hi * count);
-  if (sum) advice.sumRange = sum;
-  const odd = pair(json.oddRange, 'oddRange', 1, count);
-  if (odd) advice.oddRange = odd;
-
-  const numbers = (value, name, maxLen) => {
-    if (value === undefined) return null;
-    if (!Array.isArray(value)) {
-      warnings.push(`${name} 不是数组，已忽略`);
-      return null;
-    }
-    const clean = [];
-    for (const raw of value) {
-      const n = Number(raw);
-      if (!isInt(n) || n < lo || n > hi) continue;
-      if (!clean.includes(n)) clean.push(n);
-    }
-    if (clean.length > maxLen) {
-      warnings.push(`${name} 超过 ${maxLen} 个，已截断`);
-    }
-    return clean.slice(0, maxLen).sort((a, b) => a - b);
-  };
-
-  const include = numbers(json.include, 'include', 3);
-  const exclude = numbers(json.exclude, 'exclude', 6);
-  if (include && include.length) advice.include = include;
-  if (exclude && exclude.length) {
-    // include 与 exclude 冲突时，以 include 为准（它是模型明确"想要"的号）
-    const keep = new Set(include || []);
-    advice.exclude = exclude.filter((n) => !keep.has(n));
-    if (!advice.exclude.length) delete advice.exclude;
-  }
+  let strategy = String(json.strategy || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (strategy.length > 40) strategy = `${strategy.slice(0, 40)}…`;
 
   let rationale = String(json.rationale || '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (rationale.length > 200) rationale = `${rationale.slice(0, 200)}…`;
-  if (!rationale) rationale = '（模型没有给出理由，只有权重）';
+  if (rationale.length > 260) rationale = `${rationale.slice(0, 260)}…`;
+  if (!rationale) rationale = '（模型没有给出理由，只给了号码）';
 
-  return { ok: true, advice, rationale, warnings, promptVersion: ADVISOR_PROMPT_VERSION };
+  return {
+    ok: true,
+    // 交回给 candidates 的原始形态：numbers 是数组，蓝球单列
+    tickets: normalized.tickets.slice(0, count).map((t) => ({
+      numbers: game === GAME.SSQ ? t.numbers.red : t.numbers.kl8,
+      blue: t.numbers.blue,
+    })),
+    strategy,
+    rationale,
+    warnings,
+    dropped: normalized.dropped,
+    promptVersion: PICKER_PROMPT_VERSION,
+  };
 }
 
 module.exports = {
-  ADVISOR_PROMPT_VERSION,
-  ALLOWED_WINDOWS,
-  SYSTEM_PROMPT,
-  SCHEMA,
-  buildAdvisorMessages,
-  parseAdvice,
+  PICKER_PROMPT_VERSION,
+  buildPickerMessages,
+  parseTickets,
   extractJson,
 };
 

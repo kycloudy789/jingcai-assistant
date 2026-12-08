@@ -258,3 +258,66 @@ test('开奖回看：彩种不一致被拒绝', () => {
   assert.equal(r.ok, false);
   assert.equal(r.code, 'GAME_MISMATCH');
 });
+
+/* ---------------- AI 推荐：号码由模型给出，不受结构约束 ---------------- */
+
+test('AI 推荐：连号/等差/全大的号码照样接受（不做任何结构过滤）', () => {
+  const tickets = [
+    { numbers: [1, 2, 3, 4, 5, 6], blue: 7 },
+    { numbers: [3, 6, 9, 12, 15, 18], blue: 8 },
+    { numbers: [28, 29, 30, 31, 32, 33], blue: 9 },
+  ];
+  const r = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.AI,
+    count: 3,
+    seed: 'ai-1',
+    aiTickets: tickets,
+    ai: { model: 'deepseek-v4-flash', strategy: '冷热混合', rationale: '按自己的策略', sampleSize: 3000 },
+    // 故意传一组会杀掉这些号码的排除条件：AI 模式应完全忽略
+    params: { exclude: [1, 2, 3, 4, 5, 6] },
+  });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.batch.groups.length, 3);
+  assert.deepEqual(r.batch.groups[0].numbers.red, [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(r.batch.groups[2].numbers.red, [28, 29, 30, 31, 32, 33]);
+  assert.equal(r.batch.analysis, null, 'AI 推荐不套分析条件');
+  assert.equal(r.batch.ai.model, 'deepseek-v4-flash');
+  assert.equal(r.batch.ai.strategy, '冷热混合');
+  assert.equal(r.batch.ai.sampleSize, 3000);
+  assert.equal(r.batch.groups[0].displayText, '01 02 03 04 05 06 + 07');
+});
+
+test('AI 推荐：注数不足或全部不合法时明确报错', () => {
+  const short = generateCandidates({
+    game: 'ssq',
+    strategy: STRATEGY.AI,
+    count: 3,
+    seed: 'ai-2',
+    aiTickets: [{ numbers: [1, 2, 3, 4, 5, 6], blue: 1 }],
+  });
+  assert.equal(short.ok, false);
+  assert.equal(short.code, CODE.BAD_AI_TICKETS);
+  assert.match(short.message, /只给出 1 注/);
+
+  const empty = generateCandidates({ game: 'ssq', strategy: STRATEGY.AI, count: 3, seed: 'ai-3' });
+  assert.equal(empty.ok, false);
+  assert.equal(empty.code, CODE.BAD_AI_TICKETS);
+});
+
+test('AI 推荐：快乐8 十选十，范围 1–80', () => {
+  const r = generateCandidates({
+    game: 'kl8',
+    strategy: STRATEGY.AI,
+    count: 2,
+    seed: 'ai-kl8',
+    aiTickets: [
+      { numbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+      { numbers: [71, 72, 73, 74, 75, 76, 77, 78, 79, 80] },
+    ],
+  });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.batch.groups[0].numbers.kl8.length, 10);
+  assert.equal(r.batch.groups[1].numbers.kl8[9], 80);
+  assert.equal(verifyBatch(r.batch).ok, true);
+});

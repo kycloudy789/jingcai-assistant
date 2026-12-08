@@ -15,7 +15,7 @@ const { buildSystemPrompt, FINALIZE_INSTRUCTION, SYSTEM_PROMPT_VERSION } = requi
 const { getToolSchemas } = require('../../shared/ai/tools');
 const { runToolLoop } = require('../../shared/ai/orchestrator');
 const { createExecutors } = require('../../shared/cloud/aiTools');
-const { buildAdvisorMessages, parseAdvice, ADVISOR_PROMPT_VERSION } = require('../../shared/ai/advisor');
+const { buildPickerMessages, parseTickets, PICKER_PROMPT_VERSION } = require('../../shared/ai/picker');
 const { costOf, estimateBeforeCall, formatCny } = require('../../shared/ai/pricing');
 const {
   ENDPOINT,
@@ -267,10 +267,10 @@ function createAi(options = {}) {
   }
 
   /**
-   * 让模型输出筛选权重（不输出号码）。
-   * @param {{briefText:string, game:'ssq'|'kl8'}} input
+   * 让模型按自己的策略直接给出号码（不套任何结构约束）。
+   * @param {{briefText:string, game:'ssq'|'kl8', count:number}} input
    */
-  async function recommend(input) {
+  async function pick(input) {
     if (!hasKey()) {
       throw Object.assign(new Error('还没有填写 DeepSeek 密钥，先去「AI」页填一个'), { code: 'AI_NO_KEY' });
     }
@@ -279,14 +279,16 @@ function createAi(options = {}) {
       throw Object.assign(new Error('缺少统计摘要，无法让 AI 分析'), { code: 'AI_NO_BRIEF' });
     }
 
-    const messages = buildAdvisorMessages(briefText);
+    const game = input && input.game === 'kl8' ? 'kl8' : 'ssq';
+    const count = Math.min(Math.max(Number(input && input.count) || 3, 1), 5);
+    const messages = buildPickerMessages(briefText, { game, count });
     const baseOptions = {
-      temperature: 0.3,
-      maxTokens: 1600,
-      // 官方 JSON 模式：保证返回合法 JSON（前提是提示词里也要求了 JSON）
+      // 选号需要发散：同一份摘要每次给出不同号码是预期行为
+      temperature: 0.9,
+      maxTokens: 1400,
+      // 官方 JSON 模式：保证返回合法 JSON（提示词里也要求了 JSON）
       responseFormat: { type: 'json_object' },
-      // 思考模式默认开启，且思考内容与回答共用 max_tokens。
-      // 不关掉的话，900 tokens 会被思考吃干，JSON 直接截断 —— 这就是"格式有问题"的根因。
+      // 思考模式默认开启，且与回答共用 max_tokens；不关会把号码 JSON 挤掉
       thinking: { type: 'disabled' },
     };
 
@@ -304,7 +306,7 @@ function createAi(options = {}) {
     };
 
     let out = await call(messages, baseOptions);
-    let parsed = parseAdvice(out.content, { game: input.game });
+    let parsed = parseTickets(out.content, { game, count });
     let retried = false;
 
     if (!parsed.ok) {
@@ -314,20 +316,23 @@ function createAi(options = {}) {
       const retryMessages = messages.concat([
         {
           role: 'user',
-          content:
-            '上一次的输出为空或不是合法 JSON。现在只输出一个 JSON 对象，不要解释、不要代码块、不要思考过程，字段严格按 system 给出的 schema。',
+          content: `上一次的输出不能用：${
+            parsed.message || '不是合法 JSON'
+          }。现在只输出一个 JSON 对象，不要解释、不要代码块、不要思考过程；tickets 必须正好 ${count} 注，每注的号码个数、范围、升序与去重都要符合 system 里的要求。`,
         },
       ]);
-      out = await call(retryMessages, { ...baseOptions, maxTokens: 2600 });
-      parsed = parseAdvice(out.content, { game: input.game });
+      out = await call(retryMessages, { ...baseOptions, maxTokens: 2400 });
+      parsed = parseTickets(out.content, { game, count });
     }
 
     if (!parsed.ok) {
       const why =
         out.finishReason === 'length'
           ? '输出被截断（max_tokens 用尽）'
-          : parsed.code === 'EMPTY_ADVICE'
+          : parsed.code === 'EMPTY_PICK'
           ? '返回为空'
+          : parsed.code === 'INCOMPLETE_TICKETS'
+          ? '号码不完整'
           : '不是合法 JSON';
       return {
         ok: false,
@@ -344,14 +349,16 @@ function createAi(options = {}) {
     return {
       ok: true,
       model,
-      advice: parsed.advice,
+      tickets: parsed.tickets,
+      strategy: parsed.strategy,
       rationale: parsed.rationale,
       warnings: parsed.warnings,
+      dropped: parsed.dropped,
       usage: out.usage || null,
       cost,
       costText: formatCny(cost.cny),
-      promptVersion: ADVISOR_PROMPT_VERSION,
-      estimate: estimateBeforeCall(model, briefText.length + 1200),
+      promptVersion: PICKER_PROMPT_VERSION,
+      estimate: estimateBeforeCall(model, briefText.length + 1400),
       finishReason: out.finishReason || null,
       retried,
     };
@@ -386,7 +393,7 @@ function createAi(options = {}) {
     keyMode,
     maskedKey,
     chat,
-    recommend,
+    pick,
     listModels,
     verifyKey,
     callModel,
