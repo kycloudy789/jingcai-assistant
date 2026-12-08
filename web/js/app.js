@@ -1051,7 +1051,7 @@ function aiPickPanel(f) {
           gateOk && hasKey ? '可用' : '未就绪'
         }</span>
       </div>
-      <p class="muted small">把本机全量历史（最多 3000 期）压缩成统计摘要发给 DeepSeek，让它按<b>自己的策略</b>直接给出 ${f.count} 注号码。</p>
+      <p class="muted small">把本机全量历史（最多 3000 期）压缩成统计摘要发给 DeepSeek，让它按<b>自己的策略</b>直接给出你指定注数的号码。</p>
       <ul class="explain-list">
         <li>模型：${esc(model)}</li>
         <li>样本：本机全部历史，最多 3000 期</li>
