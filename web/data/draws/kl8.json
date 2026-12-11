@@ -1,7 +1,7 @@
 {
  "schema": "jingcai-draws@1",
  "game": "kl8",
- "generatedAt": "2026-12-10T14:52:01.877Z",
+ "generatedAt": "2026-12-11T04:58:36.907Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
@@ -45,7 +45,7 @@
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-10T14:52:01.874Z",
+   "verifiedAt": "2026-12-11T04:58:36.903Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": null,
    "poolAmount": null,
