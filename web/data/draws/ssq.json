@@ -1,10 +1,10 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-12-12T15:05:52.411Z",
+ "generatedAt": "2026-12-13T03:32:47.567Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
- "parserVersion": "thirdparty500@1.0.0",
+ "parserVersion": "kaijiangxml@1.0.0",
  "count": 2100,
  "latestIssue": "2026142",
  "records": [
@@ -36,6 +36,8 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26132&end=26143",
@@ -46,9 +48,7 @@
    "verifiedBy": "third_party:500.com",
    "salesAmount": 400318746,
    "poolAmount": 1236129561,
-   "rawHash": null,
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "rawHash": null
   },
   {
    "game": "ssq",
@@ -78,6 +78,8 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26132&end=26143",
@@ -88,9 +90,7 @@
    "verifiedBy": "third_party:500.com",
    "salesAmount": 392542264,
    "poolAmount": 1210339542,
-   "rawHash": null,
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "rawHash": null
   },
   {
    "game": "ssq",
@@ -120,6 +120,8 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26132&end=26143",
@@ -130,9 +132,7 @@
    "verifiedBy": "third_party:500.com",
    "salesAmount": 433581256,
    "poolAmount": 1202681238,
-   "rawHash": null,
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "rawHash": null
   },
   {
    "game": "ssq",
@@ -162,6 +162,8 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26132&end=26143",
@@ -172,9 +174,7 @@
    "verifiedBy": "third_party:500.com",
    "salesAmount": 416088038,
    "poolAmount": 1174551972,
-   "rawHash": null,
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "rawHash": null
   },
   {
    "game": "ssq",
@@ -204,6 +204,8 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26132&end=26143",
@@ -214,9 +216,7 @@
    "verifiedBy": "third_party:500.com",
    "salesAmount": 415603464,
    "poolAmount": 1208159416,
-   "rawHash": null,
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "rawHash": null
   },
   {
    "game": "ssq",
@@ -124108,5 +124108,6 @@
    "fixedPoolAmount": null,
    "rawHash": "6312113ed12d36e2beccca3071cea38ec8bacb5e3d70c90fe51280d079180174"
   }
- ]
+ ],
+ "numbersSource": "https://kaijiang.500.com + https://data.17500.cn（号码快通道）"
 }
