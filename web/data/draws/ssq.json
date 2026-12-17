@@ -1,13 +1,55 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-12-17T06:37:25.304Z",
+ "generatedAt": "2026-12-17T15:22:41.362Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
- "count": 2102,
- "latestIssue": "2026144",
+ "count": 2103,
+ "latestIssue": "2026145",
  "records": [
+  {
+   "game": "ssq",
+   "issue": "2026145",
+   "drawDate": "2026-12-17",
+   "numbers": {
+    "red": [
+     4,
+     9,
+     10,
+     14,
+     22,
+     32
+    ],
+    "blue": 10,
+    "kl8": []
+   },
+   "prizeInfo": {
+    "first": {
+     "count": 90,
+     "amount": 1111111
+    },
+    "second": {
+     "count": 467,
+     "amount": 47911
+    },
+    "fuyun": null
+   },
+   "specialRuleStatus": "not_applicable",
+   "ruleVersion": "ssq_2026_02_01",
+   "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26135&end=26146",
+   "sourceType": "third_party:500.com",
+   "parserVersion": "thirdparty500@1.0.0",
+   "drawStatus": "verified",
+   "verifiedAt": "2026-12-17T15:22:39.887Z",
+   "verifiedBy": "third_party:500.com",
+   "salesAmount": 402824472,
+   "poolAmount": 1283325030,
+   "rawHash": null,
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
+   "enrichSignature": "srs:not_applicable|promo:none"
+  },
   {
    "game": "ssq",
    "issue": "2026144",
@@ -38,11 +80,11 @@
    "specialRuleStatus": "not_applicable",
    "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
-   "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26134&end=26145",
+   "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26135&end=26146",
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-17T06:37:22.480Z",
+   "verifiedAt": "2026-12-17T15:22:39.887Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 392317168,
    "poolAmount": 1316200893,
