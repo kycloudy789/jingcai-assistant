@@ -1,10 +1,10 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-12-17T17:26:18.104Z",
- "source": "https://www.500.com（第三方兜底；官方数据优先）",
- "sourceType": "third_party:500.com",
- "parserVersion": "thirdparty500@1.0.0",
+ "generatedAt": "2026-12-18T00:35:41.121Z",
+ "source": "https://www.cwl.gov.cn",
+ "sourceApi": "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice",
+ "parserVersion": "cwl_api@1.0.0",
  "count": 2103,
  "latestIssue": "2026145",
  "records": [
@@ -33,22 +33,50 @@
      "count": 467,
      "amount": 47911
     },
+    "third": {
+     "count": 3387,
+     "amount": 3000
+    },
+    "fourth": {
+     "count": 127253,
+     "amount": 200
+    },
+    "fifth": {
+     "count": 2074304,
+     "amount": 10
+    },
+    "sixth": {
+     "count": 10306103,
+     "amount": 5
+    },
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
-   "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
-   "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26135&end=26146",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/12/17/676777.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-17T17:26:17.030Z",
-   "verifiedBy": "third_party:500.com",
+   "verifiedAt": "2026-12-18T00:35:40.062Z",
    "salesAmount": 402824472,
    "poolAmount": 1283325030,
-   "rawHash": null,
+   "fixedPoolAmount": null,
+   "rawHash": "eeaebd662a2634925517d08cb6d959049a97be271dc8ca9d91ccc4e1dced0694",
    "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "specialRuleReason": "RULE_18_POOL_STOP",
+   "promo": {
+    "program": "ssq_2026_promo_12yi",
+    "perTicketAmount": 20,
+    "secondBonus": {
+     "count": 357,
+     "amount": 56022
+    },
+    "sixthBonus": {
+     "count": 6252654,
+     "amount": 5
+    }
+   },
+   "enrichSignature": "srs:not_applicable|promo:{\"program\":\"ssq_2026_promo_12yi\",\"perTicketAmount\":20,\"secondBonus\":{\"count\":357,\"amount\":56022},\"sixthBonus\":{\"count\":6252654,\"amount\":5}}"
   },
   {
    "game": "ssq",
@@ -75,22 +103,50 @@
      "count": 60,
      "amount": 452034
     },
+    "third": {
+     "count": 881,
+     "amount": 3000
+    },
+    "fourth": {
+     "count": 54364,
+     "amount": 200
+    },
+    "fifth": {
+     "count": 1137827,
+     "amount": 10
+    },
+    "sixth": {
+     "count": 11770609,
+     "amount": 5
+    },
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
-   "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
-   "sourceUrl": "https://datachart.500.com/ssq/history/newinc/history.php?start=26135&end=26146",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/12/15/676363.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-17T17:26:17.030Z",
-   "verifiedBy": "third_party:500.com",
+   "verifiedAt": "2026-12-18T00:35:40.063Z",
    "salesAmount": 392317168,
    "poolAmount": 1316200893,
-   "rawHash": null,
+   "fixedPoolAmount": null,
+   "rawHash": "373b4c9b5ae43cdaae3ec4dc38698cc904e254eb0b44ffa712f93d68d29aac12",
    "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP"
+   "specialRuleReason": "RULE_18_POOL_STOP",
+   "promo": {
+    "program": "ssq_2026_promo_12yi",
+    "perTicketAmount": 20,
+    "secondBonus": {
+     "count": 29,
+     "amount": 689655
+    },
+    "sixthBonus": {
+     "count": 6852664,
+     "amount": 5
+    }
+   },
+   "enrichSignature": "srs:not_applicable|promo:{\"program\":\"ssq_2026_promo_12yi\",\"perTicketAmount\":20,\"secondBonus\":{\"count\":29,\"amount\":689655},\"sixthBonus\":{\"count\":6852664,\"amount\":5}}"
   },
   {
    "game": "ssq",
@@ -156,11 +212,11 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.913Z",
+   "verifiedAt": "2026-12-18T00:35:40.063Z",
    "salesAmount": 420943814,
    "poolAmount": 1264834671,
    "fixedPoolAmount": null,
-   "rawHash": "988917f95665265da6f7f9bb17062c277e34ab2c75dd707ae904271bdc1a1bda"
+   "rawHash": "ae0d2d01f17b5ac3abe82443acbab198e94e2a7f828a4e39cd9f2f90de23a75e"
   },
   {
    "game": "ssq",
@@ -226,11 +282,11 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.913Z",
+   "verifiedAt": "2026-12-18T00:35:40.063Z",
    "salesAmount": 400318746,
    "poolAmount": 1236129561,
    "fixedPoolAmount": null,
-   "rawHash": "3bc44276523b47ea82c402529f49cb8286d3f86024264bc4ee5000fbca58eb75"
+   "rawHash": "d2232292dbc1f7bbf1e17ef442fb82a417a49bcab167a772ce9800e755fe673a"
   },
   {
    "game": "ssq",
@@ -296,11 +352,11 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.913Z",
+   "verifiedAt": "2026-12-18T00:35:40.063Z",
    "salesAmount": 392542264,
    "poolAmount": 1210339542,
    "fixedPoolAmount": null,
-   "rawHash": "6b9fd3899ece8609acacc7df81e10be8853e87eb294f2ab8b733dec0456dd0c3"
+   "rawHash": "a50c176dad943cbb474ad1ee11a2597e98fa31c798043ddb727958662efb3767"
   },
   {
    "game": "ssq",
@@ -366,11 +422,11 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.914Z",
+   "verifiedAt": "2026-12-18T00:35:40.063Z",
    "salesAmount": 433581256,
    "poolAmount": 1202681238,
    "fixedPoolAmount": null,
-   "rawHash": "0c0fd9054708d8ec3eb85526f967f4b3b19d369f222623c138c9b804685a67b2"
+   "rawHash": "647324839299bf0e853823656db55d27c4ae8a158361f8f6d98a137f38b00226"
   },
   {
    "game": "ssq",
@@ -436,11 +492,11 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.914Z",
+   "verifiedAt": "2026-12-18T00:35:40.064Z",
    "salesAmount": 416088038,
    "poolAmount": 1174551972,
    "fixedPoolAmount": null,
-   "rawHash": "756613a186a2baf74ce4e08ce0051292028ec1840bdcd52b04e2f6dc1e793966"
+   "rawHash": "7fac695262cbbd524378da81954ed71954cf85cb286c40f3525c0f6ec9abc201"
   },
   {
    "game": "ssq",
@@ -506,11 +562,11 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.914Z",
+   "verifiedAt": "2026-12-18T00:35:40.064Z",
    "salesAmount": 415603464,
    "poolAmount": 1208159416,
    "fixedPoolAmount": null,
-   "rawHash": "b17be68710ccd43f3b14b67985794940044a3bbe6f2f395142b856d9a2206104"
+   "rawHash": "865f277fe4c4a012e6f5f74fbeb4214e3758c9cf79ce953fb3e6a882ab4ce58b"
   },
   {
    "game": "ssq",
@@ -576,7 +632,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.914Z",
+   "verifiedAt": "2026-12-18T00:35:40.064Z",
    "salesAmount": 450203166,
    "poolAmount": 1162269780,
    "fixedPoolAmount": null,
@@ -635,7 +691,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-15T00:34:22.914Z",
+   "verifiedAt": "2026-12-18T00:35:40.064Z",
    "salesAmount": 417083012,
    "poolAmount": 1164322060,
    "fixedPoolAmount": null,
