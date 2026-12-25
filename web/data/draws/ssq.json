@@ -1,7 +1,7 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2026-12-24T18:03:34.676Z",
+ "generatedAt": "2026-12-25T06:58:08.379Z",
  "source": "https://www.500.com（第三方兜底；官方数据优先）",
  "sourceType": "third_party:500.com",
  "parserVersion": "thirdparty500@1.0.0",
@@ -42,7 +42,7 @@
    "sourceType": "third_party:500.com",
    "parserVersion": "thirdparty500@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-24T18:03:33.105Z",
+   "verifiedAt": "2026-12-25T06:58:05.688Z",
    "verifiedBy": "third_party:500.com",
    "salesAmount": 393009186,
    "poolAmount": 1360152636,
