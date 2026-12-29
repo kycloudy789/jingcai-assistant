@@ -1,10 +1,10 @@
 {
  "schema": "jingcai-draws@1",
  "game": "kl8",
- "generatedAt": "2026-12-29T07:40:14.220Z",
- "source": "https://www.500.com（第三方兜底；官方数据优先）",
- "sourceType": "third_party:500.com",
- "parserVersion": "thirdparty500@1.0.0",
+ "generatedAt": "2026-12-29T13:50:18.527Z",
+ "source": "https://www.cwl.gov.cn",
+ "sourceApi": "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice",
+ "parserVersion": "cwl_api@1.0.0",
  "count": 2169,
  "latestIssue": "2026348",
  "records": [
@@ -38,18 +38,49 @@
      70
     ]
    },
-   "prizeInfo": {},
+   "prizeInfo": {
+    "choose10": {
+     "hit10": {
+      "count": 0,
+      "amount": null
+     },
+     "hit9": {
+      "count": 33,
+      "amount": 8000
+     },
+     "hit8": {
+      "count": 703,
+      "amount": 720
+     },
+     "hit7": {
+      "count": 9707,
+      "amount": 80
+     },
+     "hit6": {
+      "count": 74069,
+      "amount": 5
+     },
+     "hit5": {
+      "count": 352143,
+      "amount": 3
+     },
+     "hit0": {
+      "count": 335396,
+      "amount": 2
+     }
+    }
+   },
    "specialRuleStatus": "not_applicable",
    "ruleVersion": "kl8_2025_12_30",
-   "sourceUrl": "https://kaijiang.500.com/kl8.shtml",
-   "sourceType": "third_party:500.com",
-   "parserVersion": "thirdparty500@1.0.0",
+   "sourceUrl": "https://www.cwl.gov.cn/c/2026/12/28/677953.shtml",
+   "sourceType": "official_web",
+   "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-29T07:40:14.217Z",
-   "verifiedBy": "third_party:500.com",
-   "salesAmount": null,
-   "poolAmount": null,
-   "rawHash": null
+   "verifiedAt": "2026-12-29T13:50:18.361Z",
+   "salesAmount": 113296926,
+   "poolAmount": 120190975.68,
+   "fixedPoolAmount": 135485814.8,
+   "rawHash": "5e6197e84fb9a47ae7a5d1032d69f0fa3ef975f373306169541f1776583b5bc8"
   },
   {
    "game": "kl8",
@@ -119,7 +150,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.376Z",
+   "verifiedAt": "2026-12-29T13:50:18.361Z",
    "salesAmount": 107448180,
    "poolAmount": 114438895.4,
    "fixedPoolAmount": 123326827.26,
@@ -193,7 +224,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.376Z",
+   "verifiedAt": "2026-12-29T13:50:18.362Z",
    "salesAmount": 110329482,
    "poolAmount": 115431261.52,
    "fixedPoolAmount": 136151568.04,
@@ -267,7 +298,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.377Z",
+   "verifiedAt": "2026-12-29T13:50:18.362Z",
    "salesAmount": 125079932,
    "poolAmount": 114712759.48,
    "fixedPoolAmount": 126672671.84,
@@ -341,7 +372,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.377Z",
+   "verifiedAt": "2026-12-29T13:50:18.362Z",
    "salesAmount": 111993002,
    "poolAmount": 111649615.64,
    "fixedPoolAmount": 118122991.94,
@@ -415,7 +446,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.377Z",
+   "verifiedAt": "2026-12-29T13:50:18.363Z",
    "salesAmount": 114566984,
    "poolAmount": 110068445.6,
    "fixedPoolAmount": 143460386.84,
@@ -489,7 +520,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.377Z",
+   "verifiedAt": "2026-12-29T13:50:18.363Z",
    "salesAmount": 111119398,
    "poolAmount": 111800677.04,
    "fixedPoolAmount": 151190747.02,
@@ -563,7 +594,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.377Z",
+   "verifiedAt": "2026-12-29T13:50:18.363Z",
    "salesAmount": 108500722,
    "poolAmount": 105886070.32,
    "fixedPoolAmount": 140616706.38,
@@ -637,7 +668,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.378Z",
+   "verifiedAt": "2026-12-29T13:50:18.363Z",
    "salesAmount": 108547466,
    "poolAmount": 116804812.72,
    "fixedPoolAmount": 148264822.94,
@@ -711,7 +742,7 @@
    "sourceType": "official_web",
    "parserVersion": "cwl_api@1.0.0",
    "drawStatus": "verified",
-   "verifiedAt": "2026-12-28T13:50:14.378Z",
+   "verifiedAt": "2026-12-29T13:50:18.364Z",
    "salesAmount": 108057204,
    "poolAmount": 122301813.32,
    "fixedPoolAmount": 146615485.72,
