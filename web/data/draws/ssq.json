@@ -1,10 +1,10 @@
 {
  "schema": "jingcai-draws@1",
  "game": "ssq",
- "generatedAt": "2027-01-01T13:50:10.607Z",
- "source": "https://www.cwl.gov.cn",
- "sourceApi": "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice",
- "parserVersion": "cwl_api@1.0.0",
+ "generatedAt": "2027-01-01T16:55:54.122Z",
+ "source": "https://www.500.com（第三方兜底；官方数据优先）",
+ "sourceType": "third_party:500.com",
+ "parserVersion": "thirdparty500@1.0.0",
  "count": 2109,
  "latestIssue": "2026151",
  "records": [
@@ -52,6 +52,10 @@
     "fuyun": null
    },
    "specialRuleStatus": "not_applicable",
+   "specialRuleSource": "rule_18_pool",
+   "specialRuleReason": "RULE_18_POOL_STOP",
+   "promo": null,
+   "enrichSignature": "srs:not_applicable|promo:none",
    "ruleVersion": "ssq_2026_02_01",
    "sourceUrl": "https://www.cwl.gov.cn/c/2026/12/31/678371.shtml",
    "sourceType": "official_web",
@@ -61,11 +65,7 @@
    "salesAmount": 394209668,
    "poolAmount": 1385355022,
    "fixedPoolAmount": null,
-   "rawHash": "fa1ee9f55201de5d1cc22c07b41d9b4373962a4b8924daf0d5e65a92e460c9c1",
-   "specialRuleSource": "rule_18_pool",
-   "specialRuleReason": "RULE_18_POOL_STOP",
-   "promo": null,
-   "enrichSignature": "srs:not_applicable|promo:none"
+   "rawHash": "fa1ee9f55201de5d1cc22c07b41d9b4373962a4b8924daf0d5e65a92e460c9c1"
   },
   {
    "game": "ssq",
